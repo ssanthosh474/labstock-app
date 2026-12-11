@@ -1847,6 +1847,18 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
         <input class="form-input" id="prName" placeholder="e.g. Pump Kit A" autocomplete="off">
       </div>
       <div class="form-group">
+        <label class="form-label">Condition</label>
+        <div class="type-toggle">
+          <button type="button" class="type-btn in-on" id="prCondGood" onclick="setPRCond('GOOD')">Good</button>
+          <button type="button" class="type-btn" id="prCondBad" onclick="setPRCond('NOT_GOOD')">Not good</button>
+        </div>
+        <input class="form-input" id="prCondNote" placeholder="Note (required if Not good)" maxlength="200" style="display:none;margin-top:8px" autocomplete="off">
+      </div>
+      <div class="form-group" id="prTakenBox" style="display:none">
+        <div class="info-box" id="prTakenInfo" style="font-size:12px"></div>
+        <button type="button" class="btn btn-ghost btn-sm" onclick="prClearTaken()" style="margin-top:8px">Clear the taken mark</button>
+      </div>
+      <div class="form-group">
         <label class="form-label">Image</label>
         <div id="prPreview" style="width:120px;height:120px;border-radius:12px;background:var(--surface2);border:1.5px solid var(--border);overflow:hidden;display:flex;align-items:center;justify-content:center"></div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
@@ -1891,6 +1903,37 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <div class="sheet-footer">
       <button class="btn btn-primary btn-full" id="pmSubmit" onclick="submitPIMove()">Submit</button>
       <button class="btn btn-ghost btn-full" onclick="closeSheet('piMoveSheet')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<!-- Move whole product (Batch B) -->
+<div class="sheet-overlay" id="pmAllSheet" onclick="sheetBgClose(event,'pmAllSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title" id="paTitle">Move whole product</div>
+      <button class="sheet-close" onclick="closeSheet('pmAllSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body">
+      <div class="type-toggle">
+        <button class="type-btn in-on" id="paIn" onclick="setPAType('IN')">▲ IN</button>
+        <button class="type-btn" id="paOut" onclick="setPAType('OUT')">▼ OUT</button>
+      </div>
+      <div class="info-box" id="paInfo" style="font-size:12px"></div>
+      <div id="paLines" style="display:flex;flex-direction:column;gap:8px"></div>
+      <div class="form-group">
+        <label class="form-label" id="paByLabel">Given By *</label>
+        <input class="form-input" id="paPerson" placeholder="Person name">
+      </div>
+      <div class="form-group">
+        <label class="form-label">Notes</label>
+        <input class="form-input" id="paNote" placeholder="Optional...">
+      </div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-primary btn-full" id="paSubmit" onclick="submitPAll()">Submit</button>
+      <button class="btn btn-ghost btn-full" onclick="closeSheet('pmAllSheet')">Cancel</button>
     </div>
   </div>
 </div>
@@ -4632,12 +4675,73 @@ async function syncProducts() {
     if (!r.ok) return false;
     const rows = await r.json();
     if (S.activeGroupId !== g) return false;
-    const next = rows.map(p => ({ id: p.id, groupId: g, name: p.name, photoV: p.photoV || 0, items: p.items || [] }));
+    const next = rows.map(p => ({ id: p.id, groupId: g, name: p.name, photoV: p.photoV || 0, takenBy: p.takenBy || '', takenAt: p.takenAt || '', condition: p.condition || 'GOOD', conditionNote: p.conditionNote || '', items: p.items || [] }));
     const cur = (S.products || []).filter(p => p.groupId === g);
     if (JSON.stringify(cur) === JSON.stringify(next)) return false;
     S.products = (S.products || []).filter(p => p.groupId !== g).concat(next);
     save(); return true;
   } catch (e) { return false; }
+}
+
+// ── PRODUCT AVAILABILITY, CONDITION, HISTORY (Batch B) ──
+// Availability is computed from the items: an item is present when its qty is above 0.
+// 100% = Available, 50-99% = Partially available, below 50% = Not available. A whole-product OUT sets a "taken by" mark that overrides this.
+function prodAvail(p) {
+  const total = p.items.length, present = p.items.filter(i => Number(i.qty) > 0).length, pct = total ? Math.round(present / total * 100) : 0;
+  const o = { pct, present, total };
+  if (p.takenBy) return { ...o, state: 'NOT', short: 'NOT AVAILABLE', text: 'Not available: taken by ' + p.takenBy + (p.takenAt ? ', ' + fmtDateShort(localDateStr(new Date(p.takenAt))) : '') };
+  if (!total) return { ...o, state: 'NONE', short: '', text: 'No items yet' };
+  if (present === total) return { ...o, state: 'OK', short: 'AVAILABLE', text: 'Available' };
+  if (pct >= 50) return { ...o, state: 'PART', short: 'PARTIAL', text: `Partially available: ${present} of ${total} items` };
+  return { ...o, state: 'NOT', short: 'NOT AVAILABLE', text: `Not available: ${present} of ${total} items` };
+}
+const prodBad = p => p.condition === 'NOT_GOOD';
+function prodBadgesHTML(p) {
+  const a = prodAvail(p), cls = { OK: 'bg-green', PART: 'bg-warn', NOT: 'bg-red' }[a.state];
+  return (cls ? `<span class="badge ${cls}">${a.short}</span>` : '') + (prodBad(p) ? '<span class="badge bg-red">NOT GOOD</span>' : '<span class="badge bg-green">GOOD</span>');
+}
+const prodHiStyle = p => prodBad(p) ? 'border:2px solid var(--danger);background:var(--danger-bg)' : '';
+function prodStatusBlockHTML(p) {
+  const a = prodAvail(p), bad = prodBad(p);
+  const col = { OK: 'var(--accent)', PART: 'var(--warn)', NOT: 'var(--danger)', NONE: 'var(--muted)' }[a.state];
+  return `<div style="padding:12px 16px;border-bottom:1px solid var(--border);${bad ? 'background:var(--danger-bg);border-left:4px solid var(--danger)' : ''}">
+    <div style="font-weight:700;font-size:14px;color:${col}">${_esc(a.text)}${a.total ? ` <span style="font-weight:400;color:var(--muted)">(${a.pct}% of items present)</span>` : ''}</div>
+    <div style="margin-top:6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${bad ? '<span class="badge bg-red">NOT GOOD</span>' : '<span class="badge bg-green">GOOD</span>'}${bad && p.conditionNote ? `<span style="font-size:12px;color:var(--danger)">${_esc(p.conditionNote)}</span>` : ''}</div></div>`;
+}
+
+let _prodHist = null;   // { id, rows, more, err }
+async function loadProdHistory(id, more) {
+  const box = document.getElementById('prodHistory'); if (!box) return;
+  if (_prodHist && _prodHist.id === id && !more) { renderProdHistory(); return; }
+  if (!_prodHist || _prodHist.id !== id) _prodHist = { id, rows: [], more: false, err: '' };
+  if (!_prodHist.rows.length) box.innerHTML = '<div class="sheet-loading">Loading history…</div>';
+  const off = more ? _prodHist.rows.length : 0;
+  try {
+    const r = await pApi('GET', `/api/products/${encodeURIComponent(id)}/history?groupId=${encodeURIComponent(gid())}&limit=20&offset=${off}`);
+    if (!_prodHist || _prodHist.id !== id) return;
+    _prodHist.rows = more ? _prodHist.rows.concat(r.rows) : r.rows; _prodHist.more = !!r.more; _prodHist.err = '';
+  } catch (e) { if (_prodHist && _prodHist.id === id) _prodHist.err = e.message; else return; }
+  if (_productView === id) renderProdHistory();
+}
+function histRowHTML(r) {
+  const when = r.date ? fmtDateShort(r.date) : fmtDateShort(localDateStr(new Date(r.at)));
+  if (r.kind === 'EVENT') {
+    const bad = r.to === 'NOT_GOOD' || r.to === 'NOT_AVAILABLE';
+    const what = r.what === 'CONDITION' ? 'Condition: ' + (r.to === 'NOT_GOOD' ? 'Not good' : 'Good') : (r.to === 'NOT_AVAILABLE' ? 'Not available' : 'Available');
+    return `<div class="list-row"><div class="row-icon ${bad ? 'out' : 'in'}">${ic(bad ? 'circle-alert' : 'circle-check')}</div>
+      <div class="row-body"><div class="row-title">${_esc(what)}</div><div class="row-sub">${when}${r.by ? ' • ' + _esc(r.by) : ''}${r.note ? ' • ' + _esc(r.note) : ''}</div></div></div>`;
+  }
+  const isIn = r.type === 'IN';
+  return `<div class="list-row"><div class="row-icon ${isIn ? 'in' : 'out'}">${isIn ? ic('package') : ic('arrow-down')}</div>
+    <div class="row-body"><div class="row-title">${isIn ? '▲' : '▼'} ${_esc(r.itemName)}</div><div class="row-sub">${when} • ${isIn ? 'From' : 'By'}: ${_esc(r.person || 'Unknown')}</div></div>
+    <div class="row-val ${isIn ? 'in' : 'out'}">${isIn ? '+' : '−'}${r.qty}</div></div>`;
+}
+function renderProdHistory() {
+  const box = document.getElementById('prodHistory'), h = _prodHist; if (!box || !h) return;
+  const body = (h.err && !h.rows.length) ? `<div style="padding:16px;font-size:13px;color:var(--danger)">${_esc(h.err)}</div>`
+    : !h.rows.length ? '<div class="empty" style="padding:24px 16px"><p>No history yet</p></div>' : h.rows.map(histRowHTML).join('');
+  box.innerHTML = '<div style="padding:16px"><div class="product-recent-title">History</div><div class="card" style="margin-bottom:10px">' + body + '</div>' +
+    (h.more ? '<button class="btn btn-ghost btn-full" onclick="loadProdHistory(_productView, true)">Show more</button>' : '') + '</div>';
 }
 
 function renderProductList() {
@@ -4654,9 +4758,9 @@ function renderProductList() {
     return;
   }
   if (prodViewMode === 'grid') { el.innerHTML = '<div class="tile-grid" style="padding:10px">' + ps.map(productCardHTML).join('') + '</div>'; return; }
-  el.innerHTML = ps.map(p => `<div class="list-row" style="cursor:pointer" onclick="openProductView('${p.id}')">
+  el.innerHTML = ps.map(p => `<div class="list-row" style="cursor:pointer;${prodBad(p) ? 'background:var(--danger-bg);border-left:4px solid var(--danger)' : ''}" onclick="openProductView('${p.id}')">
       <div class="row-icon info"${p.photoV > 0 ? ' style="overflow:hidden;padding:0"' : ''}>${p.photoV > 0 ? `<img src="${prPhotoUrl(p)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('puzzle')" style="width:100%;height:100%;object-fit:cover">` : ic('puzzle')}</div>
-      <div class="row-body"><div class="row-title">${_esc(p.name)}</div><div class="row-sub">${p.items.length} item${p.items.length !== 1 ? 's' : ''}</div></div>
+      <div class="row-body"><div class="row-title">${_esc(p.name)}</div><div class="row-sub">${p.items.length} item${p.items.length !== 1 ? 's' : ''}</div><div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${prodBadgesHTML(p)}</div>${p.takenBy ? `<div class="row-sub" style="color:var(--danger)">taken by ${_esc(p.takenBy)}</div>` : ''}</div>
       <span style="color:var(--muted);font-size:20px">›</span>
     </div>`).join('');
 }
@@ -4696,17 +4800,25 @@ function openProductView(id) {
   const items = [...p.items].sort((a, b) => a.name.localeCompare(b.name));
   const head = '<div style="padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px">' +
     `<div style="flex:1;font-size:12px;color:var(--muted)">${items.length} item${items.length !== 1 ? 's' : ''} · product-only stock</div>` +
+    (items.length ? '<button class="btn btn-ghost btn-sm" onclick="openPAll()">' + ic('arrow-up-down') + ' Move all</button>' : '') +
     (adm ? '<button class="btn btn-primary btn-sm" onclick="openPISheet()">+ Add item</button>' +
            ('<button class="btn btn-ghost btn-sm" onclick="renameProduct()">' + ic('pencil') + '</button>') +
            ('<button class="btn btn-danger btn-sm" onclick="deleteProduct()">' + ic('trash-2') + '</button>') : '') + '</div>';
-  el.innerHTML = head + (items.length ? (prodViewMode === 'grid' ? '<div class="tile-grid" style="padding:10px">' + items.map(productItemCardHTML).join('') + '</div>' : items.map(productItemRowHTML).join(''))
-    : ('<div class="empty"><div class="empty-icon">' + ic('puzzle') + '</div><p>No items in this product yet.</p></div>'));
+  el.innerHTML = prodStatusBlockHTML(p) + head + (items.length ? (prodViewMode === 'grid' ? '<div class="tile-grid" style="padding:10px">' + items.map(productItemCardHTML).join('') + '</div>' : items.map(productItemRowHTML).join(''))
+    : ('<div class="empty"><div class="empty-icon">' + ic('puzzle') + '</div><p>No items in this product yet.</p></div>')) + '<div id="prodHistory"></div>';
+  loadProdHistory(id, false);
 }
 
 function backToProductList() { leaveProductView(); }
 
 // ── product create / edit (name + image) ──
-let _prEditId = null, _prPhoto;   // _prPhoto: undefined = unchanged, null = remove, string = new dataURL
+let _prEditId = null, _prPhoto, _prCond = 'GOOD';
+function setPRCond(c) {
+  _prCond = c === 'NOT_GOOD' ? 'NOT_GOOD' : 'GOOD';
+  document.getElementById('prCondGood').className = 'type-btn' + (_prCond === 'GOOD' ? ' in-on' : '');
+  document.getElementById('prCondBad').className = 'type-btn' + (_prCond === 'NOT_GOOD' ? ' out-on' : '');
+  document.getElementById('prCondNote').style.display = _prCond === 'NOT_GOOD' ? '' : 'none';
+}   // _prPhoto: undefined = unchanged, null = remove, string = new dataURL
 const prPhotoUrl = p => `${RAILWAY_URL}/api/pr-photo/${encodeURIComponent(p.id)}?v=${p.photoV || 0}`;
 function newProduct() { openPRSheet(); }
 function renameProduct() { openPRSheet(_productView); }
@@ -4716,6 +4828,11 @@ function openPRSheet(id) {
   const p = id ? getProd(id) : null;
   document.getElementById('prTitle').textContent = p ? 'Edit product' : 'New product';
   document.getElementById('prName').value = p ? p.name : '';
+  document.getElementById('prCondNote').value = p ? (p.conditionNote || '') : '';
+  setPRCond(p && p.condition === 'NOT_GOOD' ? 'NOT_GOOD' : 'GOOD');
+  const tb = document.getElementById('prTakenBox');
+  tb.style.display = (p && p.takenBy) ? '' : 'none';
+  if (p && p.takenBy) document.getElementById('prTakenInfo').textContent = prodAvail(p).text + '. A whole-product IN clears this by itself.';
   updatePRPreview();
   openSheet('prSheet');
 }
@@ -4739,28 +4856,99 @@ function prClearPhoto() { _prPhoto = null; updatePRPreview(); }
 async function savePR() {
   const name = document.getElementById('prName').value.trim();
   if (!name) { toast('Enter a product name', 'err'); return; }
+  const cnote = document.getElementById('prCondNote').value.trim();
+  if (_prCond === 'NOT_GOOD' && !cnote) { toast('Add a short note for Not good', 'err'); return; }
+  const adm = S.user?.email, who = S.user?.name || S.user?.email || '';
   const btn = document.getElementById('prSave');
   btn.disabled = true; btn.textContent = 'Saving…';
   try {
     if (!_prEditId) {
-      const r = await pApi('POST', '/api/products', { id: 'p_' + Date.now(), groupId: gid(), name, photo: typeof _prPhoto === 'string' ? _prPhoto : undefined });
+      const r = await pApi('POST', '/api/products', { id: 'p_' + Date.now(), groupId: gid(), name, photo: typeof _prPhoto === 'string' ? _prPhoto : undefined, condition: _prCond, conditionNote: cnote, adminEmail: adm, person: who });
       if (r.existing) { await syncProducts(); toast('Already exists — opened it', 'wrn'); }
       else {
-        S.products.push({ id: r.product.id, groupId: gid(), name: r.product.name, photoV: r.product.photoV || 0, items: [] });
+        S.products.push({ id: r.product.id, groupId: gid(), name: r.product.name, photoV: r.product.photoV || 0, takenBy: '', takenAt: '', condition: r.product.condition || 'GOOD', conditionNote: r.product.conditionNote || '', items: [] });
         save(); logAct(`Product created: ${r.product.name}`);
         if (r.photoFailed) toast('Product created, but the image upload failed — edit it to retry', 'wrn');
       }
       closeSheet('prSheet'); openProductView(r.product.id);
     } else {
       const p = getProd(_prEditId);
-      const body = { name };
+      const body = { name, condition: _prCond, conditionNote: cnote, adminEmail: adm, person: who };
       if (typeof _prPhoto === 'string') body.photo = _prPhoto; else if (_prPhoto === null) body.removePhoto = true;
       const r = await pApi('PUT', '/api/products/' + encodeURIComponent(_prEditId), body);
-      if (p) { if (p.name !== name) logAct(`Product renamed: ${p.name} → ${name}`); p.name = name; p.photoV = r.photoV || 0; }
+      if (p) { if (p.name !== name) logAct(`Product renamed: ${p.name} → ${name}`); if (p.condition !== r.condition) logAct(`Product condition: ${p.name} → ${r.condition === 'NOT_GOOD' ? 'Not good' : 'Good'}`); p.name = name; p.photoV = r.photoV || 0; p.condition = r.condition; p.conditionNote = r.conditionNote; p.takenBy = r.takenBy; p.takenAt = r.takenAt; _prodHist = null; }
       save(); closeSheet('prSheet'); renderStockView();
     }
   } catch (e) { toast('Could not save: ' + e.message, 'err'); }
   btn.disabled = false; btn.textContent = 'Save';
+}
+
+async function prClearTaken() {
+  const p = getProd(_prEditId); if (!p || !p.takenBy) return;
+  if (!confirm(`Clear "taken by ${p.takenBy}" for ${p.name}?\n\nUse this only if the product is back and nobody did a whole-product IN.`)) return;
+  try {
+    const r = await pApi('PUT', '/api/products/' + encodeURIComponent(p.id), { name: p.name, clearTaken: true, adminEmail: S.user?.email, person: S.user?.name || S.user?.email || '' });
+    p.takenBy = r.takenBy; p.takenAt = r.takenAt; _prodHist = null; save();
+    closeSheet('prSheet'); renderStockView(); toast('Taken mark cleared', 'ok');
+  } catch (e) { toast('Could not clear: ' + e.message, 'err'); }
+}
+
+// ── MOVE WHOLE PRODUCT (Batch B) ──
+let _paId = null, _paType = 'IN', _paBusy = false;
+function openPAll() {
+  const p = getProd(_productView); if (!p) return;
+  if (!p.items.length) { toast('Add items first', 'wrn'); return; }
+  _paId = p.id; _paType = 'IN';
+  document.getElementById('paPerson').value = S.user?.name || '';
+  document.getElementById('paNote').value = '';
+  setPAType('IN'); openSheet('pmAllSheet');
+}
+function setPAType(t) {
+  _paType = t;
+  document.getElementById('paIn').className = 'type-btn' + (t === 'IN' ? ' in-on' : '');
+  document.getElementById('paOut').className = 'type-btn' + (t === 'OUT' ? ' out-on' : '');
+  document.getElementById('paByLabel').textContent = t === 'IN' ? 'Given By *' : 'Taken By *';
+  const p = getProd(_paId); if (!p) return;
+  document.getElementById('paTitle').textContent = (t === 'IN' ? '▲ IN' : '▼ OUT') + ' · ' + p.name;
+  document.getElementById('paInfo').textContent = t === 'OUT'
+    ? 'Tick the items and set the quantity for each. OUT with every item ticked marks the product "Not available: taken by" the name below. If any item has too little stock, nothing moves.'
+    : 'Tick the items and set the quantity for each. IN with every item ticked clears the "taken by" mark.';
+  document.getElementById('paLines').innerHTML = [...p.items].sort((a, b) => a.name.localeCompare(b.name)).map(i => {
+    const none = t === 'OUT' && Number(i.qty) <= 0;
+    return `<label style="display:flex;align-items:center;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:8px 12px;min-height:44px${none ? ';opacity:.5' : ''}">
+      <input type="checkbox" data-pa="${i.id}" ${none ? 'disabled' : 'checked'} style="accent-color:var(--accent);width:22px;height:22px;flex-shrink:0">
+      <div style="flex:1;min-width:0"><div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(i.name)}</div><div style="font-size:11px;color:var(--muted)">${none ? 'none left' : 'now ' + i.qty}</div></div>
+      <input type="number" data-paq="${i.id}" value="1" min="1" inputmode="numeric" ${none ? 'disabled' : ''} style="width:72px;padding:8px;border:1.5px solid var(--border);border-radius:8px;font-family:var(--body)">
+    </label>`;
+  }).join('');
+}
+async function submitPAll() {
+  const p = getProd(_paId); if (_paBusy || !p) return;
+  const person = document.getElementById('paPerson').value.trim(), note = document.getElementById('paNote').value.trim();
+  if (!person) { toast('Enter a name', 'err'); return; }
+  const lines = [];
+  for (const cb of document.querySelectorAll('#paLines input[data-pa]')) {
+    if (!cb.checked || cb.disabled) continue;
+    const id = cb.dataset.pa, q = parseFloat(document.querySelector(`#paLines input[data-paq="${id}"]`).value), it = p.items.find(x => x.id === id);
+    if (!(q > 0)) { toast(`Quantity for ${it ? it.name : 'an item'} must be above 0`, 'err'); return; }
+    if (_paType === 'OUT' && it && q > it.qty) { toast(`${it.name}: only ${it.qty} in this product`, 'err'); return; }
+    lines.push({ itemId: id, qty: q });
+  }
+  if (!lines.length) { toast('Tick at least one item', 'err'); return; }
+  const whole = lines.length === p.items.length;
+  if (!confirm(`${_paType === 'OUT' ? 'OUT' : 'IN'}: ${lines.length} of ${p.items.length} items of "${p.name}"` + (whole && _paType === 'OUT' ? `\n\nThe product will show "Not available: taken by ${person}".` : '') + '\n\nContinue?')) return;
+  _paBusy = true;
+  const btn = document.getElementById('paSubmit'); btn.disabled = true; btn.textContent = 'Submitting…';
+  try {
+    const r = await pApi('POST', `/api/products/${encodeURIComponent(p.id)}/move-all`, { groupId: gid(), type: _paType, person, note, lines });
+    r.items.forEach(upsertLocalPI);
+    p.takenBy = r.takenBy || ''; p.takenAt = r.takenAt || '';
+    r.txs.forEach(tx => S.transactions.unshift({ ...tx, id: 'srv_' + tx.id, _serverId: String(tx.id), groupId: gid(), source: 'PRODUCT' }));
+    logAct(`Whole-product ${_paType}: ${p.name} (${lines.length} item${lines.length !== 1 ? 's' : ''}) by ${person}`);
+    _prodHist = null; save(); closeSheet('pmAllSheet'); renderStockView(); refreshPIPage();
+    toast(`${_paType === 'IN' ? '▲ IN' : '▼ OUT'} done: ${lines.length} item${lines.length !== 1 ? 's' : ''} · ${p.name}`, 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+  _paBusy = false; btn.disabled = false; btn.textContent = 'Submit';
 }
 
 async function deleteProduct() {
@@ -4827,7 +5015,7 @@ async function savePI() {
       if (typeof _piPhoto === 'string') body.photo = _piPhoto; else if (_piPhoto === null) body.removePhoto = true;
       r = await pApi('PUT', '/api/product-items/' + encodeURIComponent(_piEditId), body);
     }
-    upsertLocalPI(r.item); save();
+    upsertLocalPI(r.item); _prodHist = null; save();
     closeSheet('piSheet');
     renderStockView(); refreshPIPage();
     toast(r.photoFailed ? 'Saved, but the image upload failed — edit the item to retry' : 'Saved', r.photoFailed ? 'wrn' : 'ok');
@@ -4873,7 +5061,7 @@ async function submitPIMove() {
     const r = await pApi('POST', `/api/product-items/${encodeURIComponent(pi.id)}/move`, { type: _pmType, qty, person, notes });
     upsertLocalPI(r.item);
     S.transactions.unshift({ ...r.tx, id: 'srv_' + r.tx.id, _serverId: String(r.tx.id), groupId: gid(), source: 'PRODUCT' });
-    save(); closeSheet('piMoveSheet'); renderStockView(); refreshPIPage();
+    _prodHist = null; save(); closeSheet('piMoveSheet'); renderStockView(); refreshPIPage();
     const p = getProd(pi.productId);
     toast(`${_pmType === 'IN' ? '▲' : '▼'} ${qty} · ${pi.name} → ${r.item.qty} left (${p ? p.name : 'product'})`, 'ok');
   } catch (e) { toast(e.message, 'err'); }
@@ -4992,17 +5180,17 @@ function toggleProdView() {
   try { localStorage.setItem('labstock_prod_view', prodViewMode); } catch (e) {}
   renderStockView();
 }
-function prodTileHTML(onclick, imgUrl, fallbackIcon, name, sub, subStyle) {
+function prodTileHTML(onclick, imgUrl, fallbackIcon, name, sub, subStyle, extraStyle, badges) {
   const img = imgUrl
     ? `<img src="${imgUrl}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('${fallbackIcon}')" style="width:100%;height:100%;object-fit:cover">`
     : ic(fallbackIcon);
-  return `<div class="category-tile" onclick="${onclick}" style="padding:0;overflow:hidden">
+  return `<div class="category-tile" onclick="${onclick}" style="padding:0;overflow:hidden;${extraStyle || ''}">
     <div style="aspect-ratio:1/1;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:40px;color:var(--muted);overflow:hidden">${img}</div>
-    <div style="padding:10px 12px"><div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(name)}</div><div style="font-size:12px;${subStyle}">${sub}</div></div>
+    <div style="padding:10px 12px"><div style="font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(name)}</div><div style="font-size:12px;${subStyle}">${sub}</div>${badges ? `<div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${badges}</div>` : ''}</div>
   </div>`;
 }
 function productCardHTML(p) {
-  return prodTileHTML(`openProductView('${p.id}')`, p.photoV > 0 ? prPhotoUrl(p) : '', 'puzzle', p.name, p.items.length + ' item' + (p.items.length !== 1 ? 's' : ''), 'color:var(--muted)');
+  return prodTileHTML(`openProductView('${p.id}')`, p.photoV > 0 ? prPhotoUrl(p) : '', 'puzzle', p.name, p.items.length + ' item' + (p.items.length !== 1 ? 's' : ''), 'color:var(--muted)', prodHiStyle(p), prodBadgesHTML(p));
 }
 function productItemCardHTML(pi) {
   return prodTileHTML(`openPIPage('${pi.id}')`, pi.photoV > 0 ? piPhotoUrl(pi) : '', 'package', pi.name, String(pi.qty), 'font-weight:700;color:var(--accent)');
