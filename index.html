@@ -676,6 +676,12 @@ div:has(> .exp-chip){gap:8px !important}
   .install-dismiss{min-width:44px}
 }
 
+/* ── iPhone: fields under 16px make Safari zoom in and stay zoomed ── */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+@supports (-webkit-touch-callout:none){
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px !important}
+}
+@supports (height:100dvh){.sheet{max-height:92dvh}}
 #toast{pointer-events:none}
 #toast.show button{pointer-events:auto}
 /* ── PHASE E: wide screens (phone layout above 600 px is untouched) ── */
@@ -1335,7 +1341,7 @@ div:has(> .exp-chip){gap:8px !important}
       </div>
       <div class="form-group">
         <label class="form-label">Location</label>
-        <input class="form-input" id="iLoc" placeholder="e.g. Shelf A3, Cabinet 2, Fridge">
+        <select class="form-input" id="iLoc" onchange="onLocSelectChange(this)"></select>
       </div>
       <div class="form-group">
         <label class="form-label">Current Stock</label>
@@ -1962,7 +1968,7 @@ div:has(> .exp-chip){gap:8px !important}
         <div class="form-group"><label class="form-label">Item Name *</label><input class="form-input" id="isName" autocomplete="off"></div>
         <div class="form-group"><label class="form-label">Category *</label><select class="form-input" id="isCat" onchange="isTaxChange('category', this)"></select></div>
         <div class="form-group"><label class="form-label">Unit *</label><select class="form-input" id="isUnit" onchange="isTaxChange('unit', this)"></select></div>
-        <div class="form-group"><label class="form-label">Location</label><input class="form-input" id="isLoc" placeholder="e.g. Shelf A3, Cabinet 2, Fridge"></div>
+        <div class="form-group"><label class="form-label">Location</label><select class="form-input" id="isLoc" onchange="onLocSelectChange(this)"></select></div>
         <div class="form-group"><label class="form-label">Unique Code</label><input class="form-input" id="isCode" placeholder="Auto if blank"></div>
         <div class="form-group"><label class="form-label">Min Stock (Alert Level)</label><input class="form-input" type="number" id="isMin" min="0" inputmode="numeric"></div>
         <div class="form-group">
@@ -2723,6 +2729,7 @@ function openSheet(id) {
       document.getElementById('iMin').value = S.settings.threshold;
     }
     populateTaxSelects();
+    if (!existingEditId) setLocSelect('iLoc', currentLocationLabel());
     resetExpiryUI();
     if (existingEditId) setTimeout(() => document.getElementById('editId').value = existingEditId, 0);
   }
@@ -3308,7 +3315,7 @@ function openInboxStock(id) {
   fillIsTax();
   document.getElementById('isName').value = e.material;
   ['isCat', 'isUnit'].forEach(x => { document.getElementById(x).value = ''; });
-  ['isLoc', 'isCode'].forEach(x => { document.getElementById(x).value = ''; });
+  document.getElementById('isCode').value = ''; fillLocSelect('isLoc');
   document.getElementById('isMin').value = S.settings.threshold;
   document.getElementById('isExpiry').value = e.keepUntil || '';
   const showNew = !ms.length;
@@ -3775,6 +3782,28 @@ async function mmRemove() {
 
 function promptInvite() { switchMemTab('add'); }
 function gid() { return S.activeGroupId; }
+
+// ── SEARCH (case-insensitive, any keyword order, partial words) ──
+// Every keyword must appear somewhere in the given fields.
+function kwMatch(q, ...fields) {
+  const t = String(q || '').toLowerCase().split(/\s+/).filter(Boolean);
+  if (!t.length) return true;
+  const h = fields.map(f => String(f ?? '').toLowerCase()).join(' \u0001 ');
+  return t.every(k => h.includes(k));
+}
+// Typo-tolerant "Did you mean" list, shown ONLY when the exact search finds nothing. Fuse.js (Apache-2.0), loaded on first use.
+const FUSE_URL = 'https://cdnjs.cloudflare.com/ajax/libs/fuse.js/7.0.0/fuse.min.js';
+async function showFuzzyHint(q) {
+  const box = document.getElementById('fuzzyBox'); if (!box || !q.trim()) return;
+  try {
+    await loadScriptOnce(FUSE_URL);
+    if ((document.getElementById('invSearch')?.value || '').toLowerCase() !== q) return;   // user kept typing
+    const f = new Fuse(getItems(), { keys: [{ name: 'name', weight: 2 }, 'code', 'category'], threshold: 0.35, ignoreLocation: true });
+    const hits = f.search(q.trim(), { limit: 5 }).map(r => r.item);
+    const b2 = document.getElementById('fuzzyBox'); if (!b2) return;
+    b2.innerHTML = hits.length ? '<div style="padding:10px 16px 4px;font-size:12px;color:var(--muted)">Did you mean</div>' + hits.map(i => itemRowHTML(i)).join('') : '';
+  } catch (e) { /* offline or blocked: no suggestions */ }
+}
 function getItems() { return S.inventory.filter(i => i.groupId === gid()); }
 
 // ── TAXONOMY (Category / Unit) ──────────────────────
@@ -3796,7 +3825,42 @@ function getTaxonomyValues(kind) {
   return [...new Set([...used, ...custom])].sort((a,b) => a.localeCompare(b));
 }
 
+// ── LOCATION DROPDOWN (Add/Edit Item, Form inbox "Add to stock") ──
+// Existing locations + "No location" + "+ New location…". A new name is saved as plain text on the item, same as before.
+function fillLocSelect(id) {
+  const sel = document.getElementById(id); if (!sel) return;
+  const cur = sel.value && sel.value !== '__new__' ? sel.value : '';
+  sel.innerHTML = '<option value="">No location</option>' +
+    getNormalizedLocations().map(l => `<option value="${_esc(l.label)}">${_esc(l.label)}</option>`).join('') +
+    '<option value="__new__">+ New location…</option>';
+  setLocSelect(id, cur);
+}
+function setLocSelect(id, val) {   // also works for an old spelling that is not in the list
+  const sel = document.getElementById(id); if (!sel) return;
+  val = String(val || '').trim();
+  if (!val) { sel.value = ''; return; }
+  const hit = [...sel.options].find(o => o.value.toLowerCase() === val.toLowerCase());
+  if (hit) { sel.value = hit.value; return; }
+  const o = document.createElement('option'); o.value = val; o.textContent = val;
+  sel.insertBefore(o, sel.querySelector('option[value="__new__"]')); sel.value = val;
+}
+function onLocSelectChange(sel) {
+  if (sel.value !== '__new__') return;
+  const raw = prompt('New location name (shelf, fridge, cabinet...):');
+  const name = (raw || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+  if (!name) { sel.value = ''; return; }
+  const hit = getNormalizedLocations().find(l => l.key === name.toLowerCase());   // reuse the existing spelling
+  setLocSelect(sel.id, hit ? hit.label : name);
+}
+// The location being viewed in Stock > Locations, so an item added from there starts in it
+function currentLocationLabel() {
+  if (curTab !== 'inv' || stockMode !== 'locations' || !_locationView || _locationView === NO_LOC) return '';
+  const l = getNormalizedLocations().find(x => x.key === _locationView);
+  return l ? l.label : '';
+}
+
 function populateTaxSelects() {
+  fillLocSelect('iLoc');
   const catSel  = document.getElementById('iCat');
   const unitSel = document.getElementById('iUnit');
   if (catSel) {
@@ -4108,7 +4172,7 @@ function editItem(id) {
   document.getElementById('iCode').value = item.code||'';
   populateTaxSelects(); // must run before setting select values below
   document.getElementById('iCat').value = item.category;
-  document.getElementById('iLoc').value = item.location||'';
+  setLocSelect('iLoc', item.location||'');
   document.getElementById('iStock').value = item.stock;
   document.getElementById('iUnit').value = item.unit;
   document.getElementById('iMin').value = item.minStock;
@@ -4215,7 +4279,7 @@ function renderInv() {
   if (stockViewMode === 'grid') { renderGridView(q); return; }
 
   let items = getItems().filter(i => {
-    if (q && !i.name.toLowerCase().includes(q) && !i.category.toLowerCase().includes(q) && !(i.code||'').toLowerCase().includes(q)) return false;
+    if (q && !kwMatch(q, i.name, i.code, i.category)) return false;
     if (catF && i.category !== catF) return false;
     if (_showLowOnly && i.stock > i.minStock) return false;
     if (_showExpiringOnly && !isExpiringItem(i)) return false;
@@ -4243,7 +4307,7 @@ function renderInv() {
   const el = document.getElementById('invList');
   const title = document.getElementById('invCountTitle');
   if (title) title.textContent = `${items.length} Item${items.length!==1?'s':''}`;
-  if (!items.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('package') + '</div><p>No items found.</p></div>'); return; }
+  if (!items.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('package') + '</div><p>No items found.</p></div>') + '<div id="fuzzyBox"></div>'; if (q.trim()) showFuzzyHint(q); return; }
   el.innerHTML = items.map(i => itemRowHTML(i)).join('');
 }
 
@@ -4361,7 +4425,7 @@ function renderGridView(q) {
     }).join('') + `</div>`;
   } else {
     let items = getItems().filter(i => i.category === _gridCategory);
-    if (q) items = items.filter(i => i.name.toLowerCase().includes(q) || (i.code||'').toLowerCase().includes(q));
+    if (q) items = items.filter(i => kwMatch(q, i.name, i.code));
     if (title) title.innerHTML = `<span onclick="backToGridCategories()" style="cursor:pointer;color:var(--accent)">← Categories</span> &nbsp;·&nbsp; ${ic('folder')} ${_gridCategory}`;
     if (!items.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('package') + '</div><p>No items in this category.</p></div>'); return; }
     el.innerHTML = `<div class="tile-grid">` + items.map(itemGridCardHTML).join('') + `</div>`;
@@ -4443,7 +4507,7 @@ function getNormalizedLocations() {
 
 function renderLocationList() {
   const q = document.getElementById('locSearch')?.value?.toLowerCase()||'';
-  const locs = getNormalizedLocations().filter(l => !q || l.label.toLowerCase().includes(q));
+  const locs = getNormalizedLocations().filter(l => kwMatch(q, l.label));
   const el = document.getElementById('invList');
   const title = document.getElementById('invCountTitle');
   if (title) title.textContent = `${locs.length} Location${locs.length!==1?'s':''}`;
@@ -4578,7 +4642,7 @@ async function syncProducts() {
 
 function renderProductList() {
   const q = (document.getElementById('prodSearch')?.value || '').trim().toLowerCase();
-  const ps = prods().filter(p => !q || p.name.toLowerCase().includes(q) || p.items.some(i => i.name.toLowerCase().includes(q)))
+  const ps = prods().filter(p => kwMatch(q, p.name) || p.items.some(i => kwMatch(q, p.name, i.name)))
     .sort((a, b) => a.name.localeCompare(b.name));
   const el = document.getElementById('invList');
   const title = document.getElementById('invCountTitle');
@@ -5065,7 +5129,7 @@ function renderTxItemResults() {
   const raw = document.getElementById('txItemSearch').value;
   const q = raw.trim().toLowerCase();
   const panel = document.getElementById('txItemResults');
-  const items = getItems().filter(i => !q || i.name.toLowerCase().includes(q) || (i.code||'').toLowerCase().includes(q));
+  const items = getItems().filter(i => kwMatch(raw, i.name, i.code));
 
   let html = items.slice(0, 30).map(i => {
     const low = i.stock <= i.minStock;
@@ -5354,7 +5418,7 @@ function getLogTxs() {
   const [from, to] = logRangeBounds();
   return S.transactions.filter(t => {
     if (t.groupId !== gid() || t._act) return false;
-    if (q && !(t.itemName?.toLowerCase().includes(q) || t.person?.toLowerCase().includes(q))) return false;
+    if (q && !kwMatch(q, t.itemName, t.person)) return false;
     if (from || to) {
       const d = t.date || '';
       if (!d || (from && d < from) || (to && d > to)) return false;
@@ -6742,7 +6806,6 @@ async function syncFromServer(force = false) {
     if (await syncLocations() && curTab === 'inv' && stockMode === 'locations') renderStockView();
     if (await syncInbox()) { updateInboxBadge(); if (document.getElementById('inboxSheet').classList.contains('open')) renderInbox(); }
     if (await syncKeepOpen()) { updateKeepBanner(); if (document.getElementById('keepSheet').classList.contains('open')) renderKeep(); }
-    maybePromptInbox();
   } catch(e) {
     console.log('Sync failed:', e.message);
   }
@@ -7031,7 +7094,7 @@ function editItemFromProduct() {
   document.getElementById('iCode').value = item.code || '';
   populateTaxSelects(); // must run before setting select values below
   document.getElementById('iCat').value = item.category;
-  document.getElementById('iLoc').value = item.location || '';
+  setLocSelect('iLoc', item.location || '');
   document.getElementById('iStock').value = item.stock;
   document.getElementById('iUnit').value = item.unit;
   document.getElementById('iMin').value = item.minStock;
