@@ -915,7 +915,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       </div>
       <div class="search-wrap" id="itemSearchWrap">
         <span><i data-ic="search"></i></span>
-        <input id="invSearch" placeholder="Search items..." oninput="renderInv()">
+        <input id="invSearch" placeholder="Search items..." oninput="renderInv();renderXg()">
       </div>
       <div class="search-wrap" id="locSearchWrap" style="display:none">
         <span><i data-ic="search"></i></span>
@@ -923,7 +923,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       </div>
       <div class="search-wrap" id="prodSearchWrap" style="display:none">
         <span><i data-ic="search"></i></span>
-        <input id="prodSearch" placeholder="Search products..." oninput="renderProductList()">
+        <input id="prodSearch" placeholder="Search products..." oninput="renderProductList();renderXg()">
       </div>
       <!-- Filter/Sort bar (Items mode only) -->
       <div id="invFilterRow" style="padding:8px 16px 0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none">
@@ -962,6 +962,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
           </div>
         </div>
         <div class="card" id="invList"></div>
+        <div id="xgSection"></div>
       </div>
     </div>
 
@@ -1264,6 +1265,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <button class="sheet-close" onclick="closeSheet('txSheet')"><i data-ic="x"></i></button>
     </div>
     <div class="sheet-body">
+      <div class="form-group" id="txGroupWrap" style="display:none">
+        <label class="form-label">Group *</label>
+        <select class="form-input" id="txGroup" onchange="onTxGroupChange()"></select>
+      </div>
       <div class="type-toggle">
         <button class="type-btn in-on" id="txModeNormal" onclick="setTxMode(false)"><i data-ic="package"></i> Normal</button>
         <button class="type-btn" id="txModeLog" onclick="setTxMode(true)"><i data-ic="file-text"></i> Log only</button>
@@ -2750,7 +2755,7 @@ function switchTab(tab) {
   const fab = document.getElementById('fab');
   fab.style.display = ['home','inv','log'].includes(tab) ? '' : 'none';
   if (tab === 'home') renderHome();
-  if (tab === 'inv') renderStockView();
+  if (tab === 'inv') { renderStockView(); xgPreload(); }
   if (tab === 'log') { _selectedTx.clear(); renderLog(); }
 }
 
@@ -2767,6 +2772,7 @@ function renderStockView() {
   } else {
     renderInv();
   }
+  renderXg();
 }
 function openSheet(id) {
   if (id === 'txSheet') {
@@ -2778,6 +2784,7 @@ function openSheet(id) {
     document.getElementById('txItemSearch').value = '';
     document.getElementById('txItemResults').style.display = 'none';
     document.getElementById('txItemResults').innerHTML = '';
+    fillTxGroup();
     setTxMode(false);
     setTxType('IN');
   }
@@ -2898,6 +2905,7 @@ function renderGroupSheet() {
 }
 
 function setGroup(id) {
+  delete _xg[S.activeGroupId]; delete _xg[id];   // the groups being left / entered are re-read next time
   S.activeGroupId = id; save();
   _inbox = []; _inboxPrompted = false; updateInboxBadge(); _keepOpen = []; updateKeepBanner();
   updateTopbar(); renderHome(); updateAlertBadge();
@@ -4569,6 +4577,7 @@ function setStockMode(mode) {
     renderProductList();
     syncProducts().then(ch => { if (ch && stockMode === 'products') renderStockView(); });
   }
+  renderXg();
 }
 
 // Shows the "Print All" (location QR sheet) button only when Locations
@@ -4744,6 +4753,141 @@ async function syncProducts() {
   } catch (e) { return false; }
 }
 
+// ── MY OTHER GROUPS: search and quick add (Batch E) ──
+// Items and products of the groups you belong to but are not in right now are read with the existing routes and kept in memory only.
+let _xg = {}, _xgBusy = {}, _xgPurposes = {};
+const XG_TTL = 3 * 60 * 1000;
+const xgOthers = () => (S.user && S.user.isDemo) ? [] : S.groups.filter(g => g.id !== S.activeGroupId);
+function xgFetch(g) {
+  const c = _xg[g];
+  if (c && Date.now() - c.at < XG_TTL) return Promise.resolve(c);
+  if (_xgBusy[g]) return _xgBusy[g];
+  _xgBusy[g] = (async () => {
+    try {
+      const [inv, prods] = await Promise.all([
+        pApi('GET', `/api/inventory?groupId=${encodeURIComponent(g)}`),
+        pApi('GET', `/api/products?groupId=${encodeURIComponent(g)}`).catch(() => [])
+      ]);
+      _xg[g] = { items: inv, products: prods.map(p => ({ ...p, groupId: g, items: p.items || [] })), at: Date.now(), err: '' };
+    } catch (e) { _xg[g] = { items: [], products: [], at: Date.now() - XG_TTL + 15000, err: e.message }; }   // failed: try again in 15 s
+    delete _xgBusy[g];
+    return _xg[g];
+  })();
+  return _xgBusy[g];
+}
+function xgPreload() { xgOthers().forEach(g => xgFetch(g.id).then(renderXg)); }
+const xgGroupName = id => (S.groups.find(g => g.id === id) || {}).name || 'Group';
+function renderXg() {
+  const el = document.getElementById('xgSection'); if (!el) return;
+  const box = stockMode === 'items' ? document.getElementById('invSearch') : stockMode === 'products' ? document.getElementById('prodSearch') : null;
+  const q = ((box && box.value) || '').trim(), others = xgOthers();
+  if (!q || !others.length || (stockMode === 'products' && _productView)) { el.innerHTML = ''; return; }
+  const stale = others.filter(g => { const c = _xg[g.id]; return !c || Date.now() - c.at >= XG_TTL; });
+  if (stale.length) Promise.all(stale.map(g => xgFetch(g.id))).then(renderXg);
+  const rowsHTML = [];
+  let hits = 0, loading = false;
+  others.forEach(g => {
+    const c = _xg[g.id];
+    if (!c) { loading = true; return; }
+    if (c.err) { rowsHTML.push(`<div style="padding:10px 16px;font-size:12px;color:var(--danger)">${_esc(g.name)}: could not load (${_esc(c.err)})</div>`); return; }
+    const list = stockMode === 'items'
+      ? c.items.filter(i => kwMatch(q, i.name, i.code, i.category))
+      : c.products.filter(p => kwMatch(q, p.name) || p.items.some(i => kwMatch(q, p.name, i.name)));
+    if (!list.length) return;
+    hits += list.length;
+    rowsHTML.push(`<div style="padding:10px 16px 6px;font-size:12px;font-weight:700;color:var(--accent);display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--border)">${ic('flask-conical')} ${_esc(g.name)} <span class="badge bg-gray">${list.length}</span></div>`);
+    list.slice(0, 8).forEach(x => {
+      if (stockMode === 'items') {
+        const low = Number(x.stock) <= Number(x.minStock ?? 10);
+        rowsHTML.push(`<div class="list-row" style="cursor:pointer" onclick="xgOpenItem('${g.id}','${x.id}')">
+          <div class="row-icon ${low ? 'warn' : 'in'}">${low ? ic('triangle-alert') : ic('package')}</div>
+          <div class="row-body"><div class="row-title">${_esc(x.name)} ${low ? '<span class="badge bg-red">LOW</span>' : ''}</div><div class="row-sub">${_esc(x.category || '')}${x.location ? ' · ' + _esc(x.location) : ''}</div></div>
+          <div class="row-right"><div class="row-val" style="font-size:16px;color:${low ? 'var(--danger)' : 'var(--text)'}">${x.stock} <span style="font-size:11px;font-weight:400;color:var(--muted)">${_esc(x.unit || '')}</span></div></div><span style="color:var(--muted);font-size:20px">›</span></div>`);
+      } else {
+        rowsHTML.push(`<div class="list-row" style="cursor:pointer" onclick="xgOpenProduct('${g.id}','${x.id}')">
+          <div class="row-icon info">${ic('puzzle')}</div>
+          <div class="row-body"><div class="row-title">${_esc(x.name)}</div><div class="row-sub">${x.items.length} item${x.items.length !== 1 ? 's' : ''}</div><div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${prodBadgesHTML(x)}</div></div><span style="color:var(--muted);font-size:20px">›</span></div>`);
+      }
+    });
+    if (list.length > 8) rowsHTML.push(`<div style="padding:8px 16px;font-size:12px;color:var(--muted)">${list.length - 8} more in ${_esc(g.name)}. Refine the search to see them.</div>`);
+  });
+  if (!hits && !rowsHTML.length) { el.innerHTML = loading ? '<div style="padding:14px 4px;font-size:12px;color:var(--muted)">Searching your other groups…</div>' : ''; return; }
+  el.innerHTML = '<div class="section-title" style="margin:16px 0 8px">In your other groups</div><div class="card">' + rowsHTML.join('') + '</div>' +
+    (loading ? '<div style="font-size:12px;color:var(--muted);padding:0 4px 8px">Still loading some groups…</div>' : '');
+}
+// Tapping a result switches to that group (same as the Groups list) and opens it. The row is copied from what was just read, so it opens at once.
+function xgOpenItem(g, itemId) {
+  const c = _xg[g], it = c && c.items.find(i => String(i.id) === String(itemId)); if (!it) return;
+  setGroup(g);
+  let local = S.inventory.find(i => i.groupId === g && (i.name || '').toLowerCase() === it.name.toLowerCase());
+  if (!local) {
+    local = { id: 'srv_' + Date.now() + Math.random(), groupId: g, name: it.name, code: it.code || '', qrId: it.qrId || '', category: it.category || 'Uncategorized', location: it.location || '', stock: it.stock, unit: it.unit || 'units', minStock: it.minStock ?? 10, expiry: it.expiry || '' };
+    S.inventory.push(local); save();
+  }
+  if (stockMode !== 'items') setStockMode('items');
+  switchTab('inv');
+  openProductPage(local.id);
+}
+function xgOpenProduct(g, pid) {
+  const c = _xg[g], pr = c && c.products.find(p => String(p.id) === String(pid)); if (!pr) return;
+  setGroup(g);
+  if (!getProd(pr.id)) { (S.products || (S.products = [])).push({ ...pr, groupId: g, items: pr.items || [] }); save(); }
+  setStockMode('products');
+  switchTab('inv');
+  openProductView(pr.id);
+}
+
+// ── Log Transaction: Group dropdown ──
+const txOtherGroup = () => !!_txGroup && _txGroup !== gid();
+function fillTxGroup() {
+  _txGroup = gid();
+  const wrap = document.getElementById('txGroupWrap'), sel = document.getElementById('txGroup'); if (!wrap || !sel) return;
+  wrap.style.display = S.groups.length > 1 ? '' : 'none';
+  sel.innerHTML = S.groups.map(g => `<option value="${_esc(g.id)}"${g.id === gid() ? ' selected' : ''}>${_esc(g.name)}</option>`).join('');
+}
+function txGroupPurposes() { return txOtherGroup() ? (_xgPurposes[_txGroup] || DEFAULT_PURPOSES) : txPurposes(); }
+function onTxGroupChange() {
+  _txGroup = document.getElementById('txGroup').value || gid();
+  document.getElementById('txItem').value = '';
+  document.getElementById('txItemSearch').value = '';
+  document.getElementById('txItemResults').style.display = 'none';
+  if (txOtherGroup()) {
+    const g = _txGroup;
+    xgFetch(g).then(() => { if (_txGroup === g && document.getElementById('txItemResults').style.display === 'block') renderTxItemResults(); });
+    if (!_xgPurposes[g]) fetch(`${RAILWAY_URL}/api/groups/${encodeURIComponent(g)}/purposes`).then(r => r.ok ? r.json() : null)
+      .then(j => { if (j && Array.isArray(j.purposes)) { _xgPurposes[g] = j.purposes; if (_txGroup === g && txLogOnlyState) fillTxPurposes(); } }).catch(() => {});
+  }
+  if (txLogOnlyState) fillTxPurposes();
+  onTxPurposeChange();
+}
+// Entries for another group go straight to the server and wait for the answer: that group's stock is not on this phone.
+let _txOgBusy = false;
+async function submitTxOtherGroup(d, freeformName, details) {
+  if (_txOgBusy) return;
+  const tg = _txGroup, gname = xgGroupName(tg);
+  const it = d.itemId ? ((_xg[tg] || {}).items || []).find(i => String(i.id) === String(d.itemId)) : null;
+  const name = it ? it.name : freeformName;
+  if (!name || (!d.logOnly && !it)) { toast('Pick an item from the list', 'err'); return; }
+  if (!d.logOnly && d.type === 'OUT' && d.qty > it.stock) { toast(`Only ${it.stock} ${it.unit} available in ${gname}`, 'err'); return; }
+  _txOgBusy = true;
+  try {
+    await pApi('POST', d.logOnly ? '/api/transactions/log-only' : '/api/transactions', {
+      groupId: tg, itemName: name, qty: d.qty, type: d.type, person: d.person, notes: d.notes || '',
+      unit: (it && it.unit) || '', category: (it && it.category) || '', location: (it && it.location) || '', code: (it && it.code) || '',
+      labMember: d.labMember || S.user?.name || d.person, date: d.date,
+      ...(details ? { purpose: details.purpose, nvm: details.nvm, requestId: details.requestId } : {}),
+      updated_by: S.user?.name || S.user?.email || d.person
+    });
+    if (!d.logOnly && it) it.stock = d.type === 'IN' ? it.stock + d.qty : it.stock - d.qty;
+    logAct(`${d.logOnly ? 'LOG' : d.type} in ${gname}: ${d.qty} ${(it && it.unit) || ''} of ${name} by ${d.person}`); save();
+    closeSheet('txSheet');
+    ['txQty', 'txNotes'].forEach(x => { document.getElementById(x).value = ''; });
+    setTxMode(false);
+    toast(`${d.logOnly ? 'Logged' : d.type === 'IN' ? '▲ Inward' : '▼ Outward'} in ${gname}: ${d.qty} ${(it && it.unit) || ''} of ${name}`, 'ok');
+  } catch (e) { toast(`Not saved to ${gname}: ${e.message}`, 'err'); }
+  _txOgBusy = false;
+}
+
 // ── PRODUCT AVAILABILITY, CONDITION, HISTORY (Batch B) ──
 // Availability is computed from the items: an item is present when its qty is above 0.
 // 100% = Available, 50-99% = Partially available, below 50% = Not available. A whole-product OUT sets a "taken by" mark that overrides this.
@@ -4780,7 +4924,8 @@ async function loadProdHistory(id, more) {
   try {
     const r = await pApi('GET', `/api/products/${encodeURIComponent(id)}/history?groupId=${encodeURIComponent(gid())}&limit=20&offset=${off}`);
     if (!_prodHist || _prodHist.id !== id) return;
-    _prodHist.rows = more ? _prodHist.rows.concat(r.rows) : r.rows; _prodHist.more = !!r.more; _prodHist.err = '';
+    const rows = (r && Array.isArray(r.rows)) ? r.rows : [];
+    _prodHist.rows = more ? _prodHist.rows.concat(rows) : rows; _prodHist.more = !!(r && r.more); _prodHist.err = '';
   } catch (e) { if (_prodHist && _prodHist.id === id) _prodHist.err = e.message; else return; }
   if (_productView === id) renderProdHistory();
 }
@@ -5315,6 +5460,7 @@ function doProdExport(format) {
 
 function quickTx(id, type) { openSheet('txSheet'); setTimeout(()=>{ selectTxItem(id); setTxType(type); },80); }
 let txTypeState = 'IN';
+let _txGroup = '';   // group chosen in the Log Transaction sheet (the active group unless the user picks another)
 let txLogOnlyState = false;
 const DEFAULT_PURPOSES = ['NPD testing','Reliability Testing','Component testing','Field RCA','Prototype testing','Benchmarking','Others'];
 function txPurposes() {
@@ -5323,7 +5469,7 @@ function txPurposes() {
 }
 function fillTxPurposes() {
   const sel = document.getElementById('txPurpose'); if (!sel) return;
-  const cur = sel.value, list = txPurposes();
+  const cur = sel.value, list = txGroupPurposes();
   sel.innerHTML = '<option value="">Select purpose…</option>' + list.map(p => `<option value="${_esc(p)}">${_esc(p)}</option>`).join('');
   if (cur && list.includes(cur)) sel.value = cur;
 }
@@ -5378,7 +5524,9 @@ function renderTxItemResults() {
   const raw = document.getElementById('txItemSearch').value;
   const q = raw.trim().toLowerCase();
   const panel = document.getElementById('txItemResults');
-  const items = getItems().filter(i => kwMatch(raw, i.name, i.code));
+  const other = txOtherGroup();
+  if (other && !_xg[_txGroup]) { panel.innerHTML = '<div style="padding:14px;text-align:center;color:var(--muted);font-size:13px">Loading items…</div>'; panel.style.display = 'block'; return; }
+  const items = (other ? ((_xg[_txGroup] || {}).items || []) : getItems()).filter(i => kwMatch(raw, i.name, i.code));
 
   let html = items.slice(0, 30).map(i => {
     const low = i.stock <= i.minStock;
@@ -5398,6 +5546,8 @@ function renderTxItemResults() {
         html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--text2);font-weight:700" onmousedown="selectFreeformLogItem('${safe}')">
           ${ic('file-text')} Log "${raw.trim()}" — not in current stock
         </div>`;
+      } else if (other) {
+        html += "<div style='padding:10px 12px;font-size:12px;color:var(--muted)'>Not in this group's stock. Switch to that group to add new items.</div>";
       } else {
         html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--accent);font-weight:700" onmousedown="addNewItemFromTx('${safe}')">
           + Add "${raw.trim()}" as new item
@@ -5422,7 +5572,7 @@ function selectFreeformLogItem(name) {
 }
 
 function selectTxItem(id) {
-  const item = S.inventory.find(i => i.id === id);
+  const item = S.inventory.find(i => i.id === id) || (txOtherGroup() ? ((_xg[_txGroup] || {}).items || []).find(i => String(i.id) === String(id)) : null);
   if (!item) return;
   const sel = document.getElementById('txItem');
   if (!sel.querySelector(`option[value="${id}"]`)) {
@@ -5519,6 +5669,7 @@ function submitTx(override=null) {
     details = { purpose };
     if (isRcaPurpose(purpose)) { details.nvm = nvm; details.requestId = requestId; }
   }
+  if (!override && txOtherGroup()) { submitTxOtherGroup(d, freeformName, details); return true; }
   const item = d.itemId
     ? S.inventory.find(i=>i.id===d.itemId)
     : { id: null, name: freeformName, code: '', category: 'Uncategorized', unit: '', minStock: 0, stock: 0, location: '' };
@@ -7364,6 +7515,7 @@ function productTx(type) {
   document.getElementById('txPerson').value = S.user?.name || '';
   document.getElementById('txNotes').value = '';
   document.getElementById('txQty').value = '';
+  fillTxGroup();
   setTxMode(false);
   setTxType(type);
 
