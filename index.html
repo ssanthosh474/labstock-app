@@ -1027,6 +1027,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
             <div class="row-body"><div class="row-title">Purposes</div><div class="row-sub">Edit the Log and Form purpose list</div></div>
             <span style="color:var(--muted)">›</span>
           </div>
+          <div class="list-row" id="publicRow" onclick="openPublicLink()">
+            <div class="row-icon info"><i data-ic="globe"></i></div>
+            <div class="row-body"><div class="row-title">Public link</div><div class="row-sub" id="publicRowSub">Read-only products page</div></div>
+            <span style="color:var(--muted)">›</span>
+          </div>
           <div class="list-row" id="googleRow" onclick="openGoogle()">
             <div class="row-icon info"><i data-ic="link"></i></div>
             <div class="row-body"><div class="row-title">Connect Google</div><div class="row-sub" id="googleRowSub">Google Sheet sync</div></div>
@@ -1907,6 +1912,19 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   </div>
 </div>
 
+<!-- Public products link (Batch D) -->
+<div class="sheet-overlay" id="publicSheet" onclick="sheetBgClose(event,'publicSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title">Public link</div>
+      <button class="sheet-close" onclick="closeSheet('publicSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body" id="publicBody"></div>
+    <div class="sheet-footer"><button class="btn btn-ghost btn-full" onclick="closeSheet('publicSheet')">Close</button></div>
+  </div>
+</div>
+
 <!-- Move whole product (Batch B) -->
 <div class="sheet-overlay" id="pmAllSheet" onclick="sheetBgClose(event,'pmAllSheet')">
   <div class="sheet">
@@ -2701,6 +2719,7 @@ function updateTopbar() {
   // Hide admin-only items for members
   document.getElementById('activityRow').style.display = role === 'admin' ? '' : 'none';
   document.getElementById('purposeRow').style.display = role === 'admin' ? '' : 'none';
+  document.getElementById('publicRow').style.display = role === 'admin' ? '' : 'none';
   document.getElementById('googleRow').style.display = isGroupOwner() ? '' : 'none';
   document.getElementById('btnExport').style.display = role === 'admin' ? '' : 'none';
   document.getElementById('btnLogBulk').style.display = role === 'admin' ? '' : 'none';
@@ -3160,6 +3179,48 @@ async function gsDisconnect() {
     updateGoogleRow(); renderGoogle(); toast('Disconnected', 'wrn');
   } catch (e) { toast(e.message, 'err'); }
 }
+
+// ── PUBLIC PRODUCTS LINK (Batch D, admin) ──
+let _pl = null, _plBusy = false, _plErr = '';
+const plLink = () => QR_APP + '?public=' + encodeURIComponent(_pl.token);
+async function openPublicLink() {
+  if (!isAdmin()) { toast('Admin only', 'err'); return; }
+  _pl = null; _plErr = ''; renderPL(); openSheet('publicSheet');
+  try { _pl = await pApi('GET', `/api/groups/${encodeURIComponent(gid())}/public-link?adminEmail=${encodeURIComponent(S.user?.email || '')}`); }
+  catch (e) { _plErr = e.message; }
+  updatePLRow(); renderPL();
+}
+function updatePLRow() { const el = document.getElementById('publicRowSub'); if (el) el.textContent = !_pl ? 'Read-only products page' : _pl.enabled ? 'On: anyone with the link can view' : 'Off'; }
+function renderPL() {
+  const el = document.getElementById('publicBody'); if (!el) return;
+  if (_plErr) { el.innerHTML = `<div class="info-box" style="background:var(--danger-bg);border-color:#ffc9cb;color:var(--danger)">${_esc(_plErr)}</div><button class="btn btn-ghost btn-full" onclick="openPublicLink()">${ic('refresh-cw')} Try again</button>`; return; }
+  if (!_pl) { el.innerHTML = '<div class="sheet-loading">Loading…</div>'; return; }
+  if (!_pl.enabled) {
+    el.innerHTML = `<div class="info-box">The public link is <strong>off</strong>. Turn it on to get a link anyone can open without signing in. They can view, search and download the Products list. They cannot change anything.</div>
+      <div style="font-size:12px;color:var(--muted)">Visitors would see product names, items, quantities, status, condition, notes and who took a product.</div>
+      <button class="btn btn-primary btn-full" ${_plBusy ? 'disabled' : ''} onclick="plAction('on')">${ic('globe')} Turn on${_pl.token ? ' (same link as before)' : ''}</button>`;
+    return;
+  }
+  el.innerHTML = `<div class="info-box" style="background:var(--warn-bg);border-color:#ffe08a;color:var(--text)"><strong>Anyone with this link can see</strong> product names, items, quantities, status, condition, notes and who took a product. They cannot change anything. If it is shared by mistake, press Make a new link.</div>
+    <div style="font-size:12px;padding:10px;background:var(--surface2);border-radius:8px;font-family:var(--mono);word-break:break-all;user-select:text;-webkit-user-select:text">${_esc(plLink())}</div>
+    <div style="display:flex;gap:8px"><button class="btn btn-primary" style="flex:1" onclick="plCopy()">${ic('copy')} Copy link</button><button class="btn btn-ghost" style="flex:1" onclick="plOpen()">${ic('globe')} Open</button></div>
+    <button class="btn btn-ghost btn-full" ${_plBusy ? 'disabled' : ''} onclick="plAction('new')">${ic('refresh-cw')} Make a new link</button>
+    <button class="btn btn-danger btn-full" ${_plBusy ? 'disabled' : ''} onclick="plAction('off')">${ic('x')} Turn off</button>`;
+}
+async function plAction(a) {
+  if (_plBusy) return;
+  if (a === 'new' && !confirm('Make a new link?\n\nThe old link stops working at once. Anyone using it must get the new one.')) return;
+  if (a === 'off' && !confirm('Turn off the public link?\n\nIt stops working for everyone until you turn it on again.')) return;
+  _plBusy = true; renderPL();
+  try {
+    _pl = await pApi('POST', `/api/groups/${encodeURIComponent(gid())}/public-link`, { adminEmail: S.user?.email, action: a });
+    logAct(a === 'off' ? 'Public link turned off' : a === 'new' ? 'Public link replaced' : 'Public link turned on'); save();
+    toast(a === 'off' ? 'Public link off' : a === 'new' ? 'New link created' : 'Public link on', a === 'off' ? 'wrn' : 'ok');
+  } catch (e) { toast('Could not change: ' + e.message, 'err'); }
+  _plBusy = false; updatePLRow(); renderPL();
+}
+function plCopy() { const t = plLink(); navigator.clipboard.writeText(t).then(() => toast('Link copied', 'ok')).catch(() => prompt('Public link:', t)); }
+function plOpen() { window.open(plLink(), '_blank'); }
 
 // ── PURPOSE LIST EDITOR (N7d-3) ──
 // Add / delete only. Field RCA and Others cannot be deleted; "Lab inventory" is fixed and not in this list.
@@ -7941,6 +8002,8 @@ const _origRenderInv = renderInv;
 
 function handleQRDeepLink() {
   const params = new URLSearchParams(window.location.search);
+  const pubParam = (params.get('public') || '').trim();
+  if (pubParam) { hideAppSpinner(); _showPublicProducts(pubParam); return true; }   // public products page: no login, view only
   let itemParam = params.get('item');
   let locationParam = params.get('location');
   let groupParam = params.get('group');
@@ -8062,6 +8125,71 @@ async function _showPublicQrView(id) {
     '<div style="font-size:18px;font-weight:800;color:#2d6a4f;margin-bottom:12px">LabStock</div>' +
     '<div style="color:#e53935;font-weight:700;font-size:15px">' + (hit === 'removed' ? (String(id).toUpperCase().indexOf('L-') === 0 ? 'This location was removed' : 'This item was removed') : 'Could not load this QR code') + '</div>' +
     '<div style="color:#aaa;font-size:12px;margin-top:8px">' + (hit === 'removed' ? 'It was deleted after this label was printed.' : 'Check your connection and scan again.') + '</div></div></div>';
+}
+
+// ── PUBLIC PRODUCTS PAGE (Batch D, visitor side, read only) ──
+let _pubList = [], _pubGroup = '', _pubToken = '', _pubErr = '';
+function pubFilter(list, q) { return list.filter(p => kwMatch(q, p.name) || p.items.some(i => kwMatch(q, p.name, i.name))); }
+function pubCsv(list) {
+  const rows = [['Product', 'Availability', 'Condition', 'Condition note', 'Taken by', 'Item', 'Qty', 'Note']];
+  list.forEach(p => {
+    const base = [p.name, prodAvail(p).text, p.condition === 'NOT_GOOD' ? 'Not good' : 'Good', p.conditionNote || '', p.takenBy || ''];
+    if (!p.items.length) rows.push([...base, '', '', '']); else p.items.forEach(i => rows.push([...base, i.name, i.qty, i.note || '']));
+  });
+  return '\uFEFF' + rows.map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+}
+async function _showPublicProducts(token) {
+  _pubToken = token;
+  document.body.innerHTML = '<style>#pubWrap summary{list-style:none}#pubWrap summary::-webkit-details-marker{display:none}#pubWrap details[open] .chev{transform:rotate(90deg)}.chev{transition:transform .15s;color:#999;font-size:20px}</style>' +
+    '<div id="pubWrap" style="position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#f5f3ee;user-select:text;-webkit-user-select:text">' +
+    '<div id="pubMain" style="max-width:720px;margin:0 auto;padding:20px 16px calc(40px + env(safe-area-inset-bottom,0px))"><div style="text-align:center;color:#888;padding:40px">Loading products…</div></div></div>';
+  await pubLoad();
+}
+async function pubLoad() {
+  try {
+    const r = await fetch(`${RAILWAY_URL}/api/public/products?t=${encodeURIComponent(_pubToken)}`);
+    if (r.status === 404) { _pubErr = 'This link is not active'; _pubList = []; }
+    else if (r.status === 429) { _pubErr = 'Too many requests. Try again in a minute'; }
+    else if (!r.ok) { _pubErr = 'Could not load the products'; }
+    else { const j = await r.json(); _pubGroup = j.group || ''; _pubList = (j.products || []).map(p => ({ ...p, items: p.items || [] })); _pubErr = ''; }
+  } catch (e) { _pubErr = 'Could not load. Check your connection'; }
+  pubDraw();
+}
+function pubDraw() {
+  const el = document.getElementById('pubMain'); if (!el) return;
+  const head = `<div style="text-align:center;margin-bottom:16px"><div style="font-size:26px;font-weight:800;color:#2d6a4f">${ic('flask-conical')} LabStock</div>
+    <div style="font-size:13px;color:#888;margin-top:4px">${_esc(_pubGroup || 'Products')} · view only</div></div>`;
+  if (_pubErr && !_pubList.length) {
+    el.innerHTML = head + `<div class="card" style="padding:28px;text-align:center"><div style="color:#e53935;font-weight:700">${_esc(_pubErr)}</div><button class="btn btn-ghost" style="margin-top:14px" onclick="pubLoad()">${ic('refresh-cw')} Try again</button></div>`;
+    return;
+  }
+  el.innerHTML = head + `<div class="search-wrap" style="margin:0 0 10px"><span>${ic('search')}</span><input id="pubQ" placeholder="Search products or items..." oninput="pubRender()"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><div id="pubCount" style="flex:1;font-size:13px;color:#666"></div>
+    <button class="btn btn-ghost btn-sm" onclick="pubLoad()">${ic('refresh-cw')} Refresh</button><button class="btn btn-ghost btn-sm" onclick="pubDownload()">${ic('download')} CSV</button></div>
+    <div id="pubList"></div><p style="text-align:center;font-size:11px;color:#aaa;margin-top:16px">View only</p>`;
+  pubRender();
+}
+function pubShown() { const q = document.getElementById('pubQ')?.value || ''; return pubFilter(_pubList, q).sort((a, b) => a.name.localeCompare(b.name)); }
+function pubRender() {
+  const q = (document.getElementById('pubQ')?.value || '').trim(), list = pubShown();
+  document.getElementById('pubCount').textContent = `${list.length} product${list.length !== 1 ? 's' : ''}`;
+  document.getElementById('pubList').innerHTML = list.length ? list.map(p => {
+    const a = prodAvail(p), col = { OK: 'var(--accent)', PART: 'var(--warn)', NOT: 'var(--danger)', NONE: '#888' }[a.state];
+    const thumb = p.photoV > 0 ? `<img src="${prPhotoUrl(p)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('puzzle')" style="width:100%;height:100%;object-fit:cover">` : ic('puzzle');
+    const items = p.items.length ? [...p.items].sort((x, y) => x.name.localeCompare(y.name)).map(i => `<div class="list-row"><div class="row-body"><div class="row-title">${_esc(i.name)}</div>${i.note ? `<div class="row-sub">${_esc(i.note)}</div>` : ''}</div><div class="row-val" style="font-size:16px;color:${i.qty > 0 ? 'var(--text)' : 'var(--danger)'}">${i.qty}</div></div>`).join('') : '<div style="padding:14px 16px;font-size:13px;color:#888">No items</div>';
+    return `<details class="card" style="${prodHiStyle(p)}" ${q ? 'open' : ''}><summary style="display:flex;gap:12px;align-items:center;padding:12px 14px;cursor:pointer">
+      <div class="row-icon info" style="width:48px;height:48px;overflow:hidden;padding:0;flex-shrink:0">${thumb}</div>
+      <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px">${_esc(p.name)}</div>
+        <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${prodBadgesHTML(p)}</div>
+        <div style="font-size:12px;margin-top:4px;color:${col}">${_esc(a.text)}</div></div><span class="chev">›</span></summary>
+      ${prodBad(p) && p.conditionNote ? `<div style="padding:8px 16px;font-size:13px;color:var(--danger);border-top:1px solid var(--border)">${_esc(p.conditionNote)}</div>` : ''}
+      <div style="border-top:1px solid var(--border)">${items}</div></details>`;
+  }).join('') : '<div class="empty"><p>No products match.</p></div>';
+}
+function pubDownload() {
+  const list = pubShown();
+  if (!list.length) { toast('Nothing to download', 'wrn'); return; }
+  dlFile(`labstock_products_${localDateStr()}.csv`, 'text/csv', pubCsv(list));
 }
 
 function _showPublicItemView(itemCode, groupId, prefetched) {
@@ -8236,8 +8364,9 @@ load();
 // Check for invite link on page load
 detectInviteOnLoad();
 // Check QR deep link first — non-users go to public view, not login
+const _isPublicLink = new URLSearchParams(window.location.search).has('public');
 const _isQRLink = handleQRDeepLink();
-if (S.user) {
+if (S.user && !_isPublicLink) {
   showApp();
   startServerSync();
   setTimeout(checkExpiryAlerts, 2000);
