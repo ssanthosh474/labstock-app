@@ -1917,6 +1917,18 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   </div>
 </div>
 
+<!-- Product history row: details, Undo, Delete (Batch F) -->
+<div class="sheet-overlay" id="histSheet" onclick="sheetBgClose(event,'histSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title" id="hsTitle">Move</div>
+      <button class="sheet-close" onclick="closeSheet('histSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body" id="hsBody"></div>
+  </div>
+</div>
+
 <!-- Public products link (Batch D) -->
 <div class="sheet-overlay" id="publicSheet" onclick="sheetBgClose(event,'publicSheet')">
   <div class="sheet">
@@ -4929,7 +4941,7 @@ async function loadProdHistory(id, more) {
   } catch (e) { if (_prodHist && _prodHist.id === id) _prodHist.err = e.message; else return; }
   if (_productView === id) renderProdHistory();
 }
-function histRowHTML(r) {
+function histRowHTML(r, idx) {
   const when = r.date ? fmtDateShort(r.date) : fmtDateShort(localDateStr(new Date(r.at)));
   if (r.kind === 'EVENT') {
     const bad = r.to === 'NOT_GOOD' || r.to === 'NOT_AVAILABLE';
@@ -4937,15 +4949,15 @@ function histRowHTML(r) {
     return `<div class="list-row"><div class="row-icon ${bad ? 'out' : 'in'}">${ic(bad ? 'circle-alert' : 'circle-check')}</div>
       <div class="row-body"><div class="row-title">${_esc(what)}</div><div class="row-sub">${when}${r.by ? ' • ' + _esc(r.by) : ''}${r.note ? ' • ' + _esc(r.note) : ''}</div></div></div>`;
   }
-  const isIn = r.type === 'IN';
-  return `<div class="list-row"><div class="row-icon ${isIn ? 'in' : 'out'}">${isIn ? ic('package') : ic('arrow-down')}</div>
-    <div class="row-body"><div class="row-title">${isIn ? '▲' : '▼'} ${_esc(r.itemName)}</div><div class="row-sub">${when} • ${isIn ? 'From' : 'By'}: ${_esc(r.person || 'Unknown')}</div></div>
-    <div class="row-val ${isIn ? 'in' : 'out'}">${isIn ? '+' : '−'}${r.qty}</div></div>`;
+  const isIn = r.type === 'IN', un = r.undone;
+  return `<div class="list-row" style="cursor:pointer" onclick="openHistRow(${idx})"><div class="row-icon ${isIn ? 'in' : 'out'}">${isIn ? ic('package') : ic('arrow-down')}</div>
+    <div class="row-body"><div class="row-title"${un ? ' style="text-decoration:line-through;color:var(--muted)"' : ''}>${isIn ? '▲' : '▼'} ${_esc(r.itemName)}${un ? ' <span class="badge bg-gray">UNDONE</span>' : ''}</div><div class="row-sub">${when} • ${isIn ? 'From' : 'By'}: ${_esc(r.person || 'Unknown')}</div></div>
+    <div class="row-val ${isIn ? 'in' : 'out'}"${un ? ' style="opacity:.4;text-decoration:line-through"' : ''}>${isIn ? '+' : '−'}${r.qty}</div><span style="color:var(--muted);font-size:20px">›</span></div>`;
 }
 function renderProdHistory() {
   const box = document.getElementById('prodHistory'), h = _prodHist; if (!box || !h) return;
   const body = (h.err && !h.rows.length) ? `<div style="padding:16px;font-size:13px;color:var(--danger)">${_esc(h.err)}</div>`
-    : !h.rows.length ? '<div class="empty" style="padding:24px 16px"><p>No history yet</p></div>' : h.rows.map(histRowHTML).join('');
+    : !h.rows.length ? '<div class="empty" style="padding:24px 16px"><p>No history yet</p></div>' : h.rows.map((r, i) => histRowHTML(r, i)).join('');
   box.innerHTML = '<div style="padding:16px"><div class="product-recent-title">History</div><div class="card" style="margin-bottom:10px">' + body + '</div>' +
     (h.more ? '<button class="btn btn-ghost btn-full" onclick="loadProdHistory(_productView, true)">Show more</button>' : '') + '</div>';
 }
@@ -6000,7 +6012,7 @@ function renderLog() {
       ${hasSel?`<input type="checkbox" onclick="event.stopPropagation();logToggleRow('${t.id}')" ${sel?'checked':''} style="accent-color:var(--accent);width:22px;height:22px;flex-shrink:0">`:''}
       <div class="row-icon ${t.source==='LOG_ONLY'?'':(isIn?'in':'out')}" style="flex-shrink:0${t.source==='LOG_ONLY'?';background:var(--surface2)':''}">${t.source==='LOG_ONLY'?ic('file-text'):(isIn?ic('package'):ic('arrow-down'))}</div>
       <div class="row-body">
-        <div class="row-title">${_esc(t.itemName||t.name||'Unknown')}${t.source==='LOG_ONLY'?' <span class="badge bg-gray">LOG</span>':''}</div>
+        <div class="row-title"${t.details&&t.details.undone?' style="text-decoration:line-through;color:var(--muted)"':''}>${_esc(t.itemName||t.name||'Unknown')}${t.source==='LOG_ONLY'?' <span class="badge bg-gray">LOG</span>':''}${t.details&&t.details.undone?' <span class="badge bg-gray">UNDONE</span>':''}</div>
         <div class="row-sub">${t.date||'Today'}</div>
       </div>
       <div class="row-val ${t.source==='LOG_ONLY'?'':(isIn?'in':'out')}" style="font-size:16px${t.source==='LOG_ONLY'?';color:var(--muted)':''}">${t.source==='LOG_ONLY'?'':(isIn?'+':'−')}${t.qty}</div>
@@ -6017,6 +6029,80 @@ function logToggleAll(checked) {
   if(checked) txs.forEach(t=>_selectedTx.add(t.id)); else _selectedTx.clear();
   renderLog();
 }
+// ── UNDO A STOCK-CHANGING ENTRY (Batch F) ──
+// Undo reverses the stock change and marks the entry Undone (it stays in the Log). Admin, or the person named on the entry.
+const meName = () => String(S.user?.name || S.user?.email || '').trim().toLowerCase();
+const mineRow = (person, labMember) => { const m = meName(); return !!m && [person, labMember].some(x => String(x || '').trim().toLowerCase() === m); };
+const canUndoRow = r => (r.source === 'PRODUCT' || r.source === 'APP') && (r.type === 'IN' || r.type === 'OUT') && !r.undone && (isAdmin() || mineRow(r.person, r.labMember));
+const txAsRow = t => ({ source: t.source, type: t.type, undone: t.details && t.details.undone, person: t.person, labMember: t.labMember });
+let _undoBusy = false;
+async function undoTx(serverId, scope, info) {
+  if (_undoBusy) return false;
+  const word = info.type === 'IN' ? 'removes' : 'adds back';
+  const msg = scope === 'batch'
+    ? `Undo the whole move${info.batchCount ? ' (' + info.batchCount + ' items)' : ''}?\n\nStock goes back to how it was before the move.`
+    : `Undo "${info.itemName}" × ${info.qty}?\n\nThis ${word} ${info.qty} in stock.`;
+  if (!confirm(msg + (info.newer ? `\n\n${info.newer} newer entr${info.newer === 1 ? 'y' : 'ies'} for this item exist. Only this entry's quantity is reversed.` : '') + '\n\nThe entry stays in the Log, marked Undone.')) return false;
+  _undoBusy = true;
+  try {
+    const r = await pApi('POST', `/api/transactions/${encodeURIComponent(serverId)}/undo`, { groupId: gid(), person: S.user?.name || S.user?.email || '', adminEmail: S.user?.email, scope });
+    (r.items || []).forEach(upsertLocalPI);
+    if (r.product) { const pr = getProd(r.product.id); if (pr) { pr.takenBy = r.product.takenBy || ''; pr.takenAt = r.product.takenAt || ''; } }
+    (r.stocks || []).forEach(x => { const it = S.inventory.find(i => i.groupId === gid() && (i.name || '').toLowerCase() === String(x.name).toLowerCase()); if (it) it.stock = x.stock; });
+    const ids = new Set((r.ids || []).map(String));
+    S.transactions.forEach(t => { if (ids.has(String(t._serverId))) t.details = { ...(t.details || {}), undone: r.undone }; });
+    logAct(`Undone: ${scope === 'batch' ? 'whole product move' : info.itemName + ' × ' + info.qty}`);
+    _prodHist = null; save();
+    closeSheet('histSheet');
+    renderStockView(); refreshPIPage(); renderLog(); renderHome(); updateAlertBadge();
+    const lt = logTxById(_logPageId); if (lt && document.getElementById('logPage').classList.contains('open')) renderLogPage(lt);
+    toast(scope === 'batch' ? 'Whole move undone' : 'Undone', 'ok');
+    _undoBusy = false; return true;
+  } catch (e) { toast(e.message, 'err'); _undoBusy = false; return false; }
+}
+function newerCount(source, itemName, at) {
+  return S.transactions.filter(x => x.groupId === gid() && !x._act && x.source === source && x.itemName === itemName && !(x.details && x.details.undone) && String(x.timestamp || '') > String(at || '')).length;
+}
+// History row sheet (product page)
+function openHistRow(i) {
+  const r = _prodHist && _prodHist.rows[i]; if (!r || r.kind !== 'MOVE') return;
+  const isIn = r.type === 'IN', un = r.undone;
+  const add = (k, v, col) => v ? `<div class="ld-row"><div class="ld-k">${k}</div><div class="ld-v"${col ? ` style="color:${col}"` : ''}>${_esc(v)}</div></div>` : '';
+  document.getElementById('hsTitle').textContent = r.itemName;
+  const can = canUndoRow({ source: r.source, type: r.type, undone: r.undone, person: r.person, labMember: r.labMember });
+  const batchN = r.batch ? _prodHist.rows.filter(x => x.kind === 'MOVE' && x.batch === r.batch && !x.undone).length : 0;
+  document.getElementById('hsBody').innerHTML = `<div><div class="product-stock-num" style="color:${isIn ? 'var(--accent)' : 'var(--danger)'}">${isIn ? '+' : '−'}${r.qty}</div>
+    <div style="margin-top:6px"><span class="badge ${isIn ? 'bg-green' : 'bg-red'}">${isIn ? '▲ INWARD' : '▼ OUTWARD'}</span>${un ? ' <span class="badge bg-gray">UNDONE</span>' : ''}</div></div>
+    <div class="card" style="margin:0">${add('Date', r.date ? fmtDateShort(r.date) : '')}${add(isIn ? 'From' : 'By', r.person)}${add('Notes', r.notes)}${un ? add('Undone', `${un.by || '?'}${un.at ? ' on ' + new Date(un.at).toLocaleDateString() : ''}`, 'var(--danger)') : ''}</div>` +
+    (can ? `<button class="btn btn-primary btn-full" onclick="histUndo(${i},'one')">${ic('undo-2')} Undo this move</button>` : '') +
+    (can && r.batch ? `<button class="btn btn-ghost btn-full" onclick="histUndo(${i},'batch')">${ic('undo-2')} Undo the whole move${batchN > 1 ? ' (' + batchN + ' items)' : ''}</button>` : '') +
+    (!un && !can ? '<div style="font-size:12px;color:var(--muted)">Only an admin or the person on this entry can undo it.</div>' : '') +
+    (isAdmin() ? `<button class="btn btn-danger btn-full" onclick="histDelete(${i})">${ic('trash-2')} Delete entry</button><div style="font-size:11px;color:var(--muted)">Delete only removes this row. It does not change stock. Use Undo to reverse the stock.</div>` : '');
+  openSheet('histSheet');
+}
+function histUndo(i, scope) {
+  const r = _prodHist && _prodHist.rows[i]; if (!r) return;
+  const newer = _prodHist.rows.filter(x => x.kind === 'MOVE' && !x.undone && x.itemName === r.itemName && String(x.at) > String(r.at)).length;
+  const batchCount = r.batch ? _prodHist.rows.filter(x => x.kind === 'MOVE' && x.batch === r.batch && !x.undone).length : 0;
+  undoTx(String(r.txId), scope, { itemName: r.itemName, qty: r.qty, type: r.type, newer: scope === 'one' ? newer : 0, batchCount });
+}
+async function histDelete(i) {
+  const r = _prodHist && _prodHist.rows[i]; if (!r || !isAdmin()) return;
+  if (!confirm(`Delete this log entry?\n\n"${r.itemName}" × ${r.qty}\n\n` + (r.undone ? 'It is already undone.' : 'Stock will NOT change. Use Undo if you want the quantity reversed.') + '\n\nCannot be undone.')) return;
+  try {
+    await pApi('DELETE', `/api/transactions/${encodeURIComponent(r.txId)}`);
+    S.transactions = S.transactions.filter(t => String(t._serverId) !== String(r.txId));
+    _prodHist = null; save(); closeSheet('histSheet'); renderStockView(); renderLog(); renderHome();
+    toast('Entry deleted', 'wrn');
+  } catch (e) { toast('Could not delete: ' + e.message, 'err'); }
+}
+// Log detail page buttons
+function logPageUndo(scope) {
+  const t = logTxById(_logPageId); if (!t || !t._serverId) return;
+  const batchCount = (t.details && t.details.batch) ? S.transactions.filter(x => x.groupId === gid() && x.details && x.details.batch === t.details.batch && !x.details.undone).length : 0;
+  undoTx(String(t._serverId), scope, { itemName: t.itemName, qty: t.qty, type: t.type, newer: scope === 'one' ? newerCount(t.source, t.itemName, t.timestamp) : 0, batchCount });
+}
+
 // ── LOG DETAIL PAGE + LONG-PRESS SELECT (phase D) ──
 let _logPageId = null, _lpTimer = null, _lpFired = false, _lpX = 0, _lpY = 0;
 let _addFromLog = null;   // { id } of the Log only entry whose Add to stock sheet is open; cleared whenever that sheet closes
@@ -6116,6 +6202,7 @@ function renderLogPage(t) {
   add(main, 'Form entry', d.form_id);
   if (d.added_to_stock) add(main, 'Added to stock', `${d.added_to_stock.by || '?'}${d.added_to_stock.at ? ' on ' + new Date(d.added_to_stock.at).toLocaleDateString() : ''}${d.added_to_stock.manual ? ' (marked manually)' : ''}`, 'var(--accent)');
   add(main, 'Recorded', t.timestamp ? new Date(t.timestamp).toLocaleString() : '');
+  if (d.undone) add(main, 'Undone', `${d.undone.by || '?'}${d.undone.at ? ' on ' + new Date(d.undone.at).toLocaleDateString() : ''}`, 'var(--danger)');
   if (d.returnable) add(keep, 'Returnable', d.returnable === 'RETURNABLE' ? 'Returnable' : 'Non-returnable');
   if (d.keep_until) {
     add(keep, out ? 'Return by' : 'Keep until', fmtDateShort(d.keep_until));
@@ -6141,11 +6228,15 @@ function renderLogPage(t) {
     act += `<button class="btn btn-ghost btn-full" onclick="logPageMarkAdded()">${ic('check')} Mark as added (no stock change)</button>`;
   }
   if (item) act += `<button class="btn btn-ghost btn-full" onclick="logPageOpenItem('${item.id}')">${ic('package')} Open item</button>`;
+  if (t._serverId && canUndoRow(txAsRow(t))) {
+    act += `<button class="btn btn-primary btn-full" onclick="logPageUndo('one')">${ic('undo-2')} Undo (reverse the stock change)</button>`;
+    if (d.batch) act += `<button class="btn btn-ghost btn-full" onclick="logPageUndo('batch')">${ic('undo-2')} Undo the whole move</button>`;
+  }
   if (isAdmin()) act += ('<button class="btn btn-danger btn-full" onclick="logPageDelete()">' + ic('trash-2') + ' Delete entry</button>');
   document.getElementById('logPageBody').innerHTML = `<div style="padding:20px 16px 0">
     <div class="product-name">${_esc(t.itemName || t.name || 'Unknown')}</div>
     <div class="product-stock-num" style="color:${col};margin-bottom:8px">${_esc(big)}</div>
-    <div style="margin-bottom:16px">${kind}</div>
+    <div style="margin-bottom:16px">${kind}${d.undone ? ' <span class="badge bg-gray">UNDONE</span>' : ''}</div>
     <div class="card">${main.join('')}</div>
     ${keep.length ? `<div class="card">${keep.join('')}</div>` : ''}
     <div style="display:flex;flex-direction:column;gap:10px">${act}</div></div>`;
@@ -6214,7 +6305,7 @@ function logPageDelete() {
 function renderHome() {
   const today = localDateStr();
   const items = getItems();
-  const todayTx = S.transactions.filter(t=>t.groupId===gid()&&t.date===today&&!t._act&&t.source!=='PRODUCT');
+  const todayTx = S.transactions.filter(t=>t.groupId===gid()&&t.date===today&&!t._act&&t.source!=='PRODUCT'&&!(t.details&&t.details.undone));
   document.getElementById('kpiItems').textContent = items.length;
   document.getElementById('kpiLow').textContent = items.filter(i=>i.stock<=i.minStock).length;
   document.getElementById('kpiIn').textContent = new Set(todayTx.filter(t=>t.type==='IN').map(t=>t.itemName)).size;
@@ -6335,10 +6426,10 @@ async function doExport(format) {
   const fname = `labstock_${localDateStr()}`;
 
   if (format === 'csv') {
-    const rows = [['Date','Type','Item','Code','Category','Location','Qty','Unit','By','Lab Member','Notes','Source','Purpose','Request ID','NVM Number']];
+    const rows = [['Date','Type','Item','Code','Category','Location','Qty','Unit','By','Lab Member','Notes','Source','Purpose','Request ID','NVM Number','Undone']];
     txs.forEach(t => {
       const item = S.inventory.find(i => i.id === t.itemId || i.name === t.itemName);
-      rows.push([t.date, t.type, t.itemName||'', t.itemCode||item?.code||'', t.category||'', item?.location||t.location||'', t.qty, t.unit||'', t.person||'', t.labMember||t.person||'', t.notes||'', t.source||'APP', t.details?.purpose||'', t.details?.requestId||'', t.details?.nvm||'']);
+      rows.push([t.date, t.type, t.itemName||'', t.itemCode||item?.code||'', t.category||'', item?.location||t.location||'', t.qty, t.unit||'', t.person||'', t.labMember||t.person||'', t.notes||'', t.source||'APP', t.details?.purpose||'', t.details?.requestId||'', t.details?.nvm||'', t.details?.undone ? 'Undone by ' + (t.details.undone.by||'') : '']);
     });
     const csv = rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n');
     dlFile(`${fname}.csv`, 'text/csv', csv);
@@ -8292,7 +8383,7 @@ function pubCsv(list) {
 }
 async function _showPublicProducts(token) {
   _pubToken = token;
-  document.body.innerHTML = '<style>#pubWrap summary{list-style:none}#pubWrap summary::-webkit-details-marker{display:none}#pubWrap details[open] .chev{transform:rotate(90deg)}.chev{transition:transform .15s;color:#999;font-size:20px}</style>' +
+  document.body.innerHTML = '<style>@media print{html,body{height:auto!important;overflow:visible!important}#pubWrap{position:static!important;overflow:visible!important;background:#fff!important}.noprint{display:none!important}.printonly{display:block!important}details.card{break-inside:avoid;page-break-inside:avoid}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.chev{display:none}}#pubWrap summary{list-style:none}#pubWrap summary::-webkit-details-marker{display:none}#pubWrap details[open] .chev{transform:rotate(90deg)}.chev{transition:transform .15s;color:#999;font-size:20px}</style>' +
     '<div id="pubWrap" style="position:fixed;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;background:#f5f3ee;user-select:text;-webkit-user-select:text">' +
     '<div id="pubMain" style="max-width:720px;margin:0 auto;padding:20px 16px calc(40px + env(safe-area-inset-bottom,0px))"><div style="text-align:center;color:#888;padding:40px">Loading products…</div></div></div>';
   await pubLoad();
@@ -8315,10 +8406,10 @@ function pubDraw() {
     el.innerHTML = head + `<div class="card" style="padding:28px;text-align:center"><div style="color:#e53935;font-weight:700">${_esc(_pubErr)}</div><button class="btn btn-ghost" style="margin-top:14px" onclick="pubLoad()">${ic('refresh-cw')} Try again</button></div>`;
     return;
   }
-  el.innerHTML = head + `<div class="search-wrap" style="margin:0 0 10px"><span>${ic('search')}</span><input id="pubQ" placeholder="Search products or items..." oninput="pubRender()"></div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px"><div id="pubCount" style="flex:1;font-size:13px;color:#666"></div>
-    <button class="btn btn-ghost btn-sm" onclick="pubLoad()">${ic('refresh-cw')} Refresh</button><button class="btn btn-ghost btn-sm" onclick="pubDownload()">${ic('download')} CSV</button></div>
-    <div id="pubList"></div><p style="text-align:center;font-size:11px;color:#aaa;margin-top:16px">View only</p>`;
+  el.innerHTML = head + `<div class="printonly" style="display:none;text-align:center;font-size:12px;color:#666;margin:-8px 0 12px">Printed ${_esc(new Date().toLocaleDateString())}</div><div class="search-wrap noprint" style="margin:0 0 10px"><span>${ic('search')}</span><input id="pubQ" placeholder="Search products or items..." oninput="pubRender()"></div>
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap"><div id="pubCount" style="flex:1;font-size:13px;color:#666"></div>
+    <button class="btn btn-ghost btn-sm noprint" onclick="pubLoad()">${ic('refresh-cw')} Refresh</button><button class="btn btn-ghost btn-sm noprint" onclick="pubDownload()">${ic('download')} CSV</button><button class="btn btn-ghost btn-sm noprint" onclick="window.print()">${ic('printer')} Print / PDF</button></div>
+    <div id="pubList"></div><p class="noprint" style="text-align:center;font-size:11px;color:#aaa;margin-top:16px">View only</p>`;
   pubRender();
 }
 function pubShown() { const q = document.getElementById('pubQ')?.value || ''; return pubFilter(_pubList, q).sort((a, b) => a.name.localeCompare(b.name)); }
@@ -8328,7 +8419,7 @@ function pubRender() {
   document.getElementById('pubList').innerHTML = list.length ? list.map(p => {
     const a = prodAvail(p), col = { OK: 'var(--accent)', PART: 'var(--warn)', NOT: 'var(--danger)', NONE: '#888' }[a.state];
     const thumb = p.photoV > 0 ? `<img src="${prPhotoUrl(p)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('puzzle')" style="width:100%;height:100%;object-fit:cover">` : ic('puzzle');
-    const items = p.items.length ? [...p.items].sort((x, y) => x.name.localeCompare(y.name)).map(i => `<div class="list-row"><div class="row-body"><div class="row-title">${_esc(i.name)}</div>${i.note ? `<div class="row-sub">${_esc(i.note)}</div>` : ''}</div><div class="row-val" style="font-size:16px;color:${i.qty > 0 ? 'var(--text)' : 'var(--danger)'}">${i.qty}</div></div>`).join('') : '<div style="padding:14px 16px;font-size:13px;color:#888">No items</div>';
+    const items = p.items.length ? [...p.items].sort((x, y) => x.name.localeCompare(y.name)).map(i => `<div class="list-row">${i.photoV > 0 ? `<img src="${piPhotoUrl(i)}" alt="" onclick="pubZoom(this.src)" onerror="this.style.display='none'" style="width:48px;height:48px;object-fit:cover;border-radius:8px;flex-shrink:0;cursor:zoom-in">` : ''}<div class="row-body"><div class="row-title">${_esc(i.name)}</div>${i.note ? `<div class="row-sub">${_esc(i.note)}</div>` : ''}</div><div class="row-val" style="font-size:16px;color:${i.qty > 0 ? 'var(--text)' : 'var(--danger)'}">${i.qty}</div></div>`).join('') : '<div style="padding:14px 16px;font-size:13px;color:#888">No items</div>';
     return `<details class="card" style="${prodHiStyle(p)}" ${q ? 'open' : ''}><summary style="display:flex;gap:12px;align-items:center;padding:12px 14px;cursor:pointer">
       <div class="row-icon info" style="width:48px;height:48px;overflow:hidden;padding:0;flex-shrink:0">${thumb}</div>
       <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px">${_esc(p.name)}</div>
@@ -8338,6 +8429,15 @@ function pubRender() {
       <div style="border-top:1px solid var(--border)">${items}</div></details>`;
   }).join('') : '<div class="empty"><p>No products match.</p></div>';
 }
+function pubZoom(src) {
+  const o = document.createElement('div'); o.className = 'noprint';
+  o.style.cssText = 'position:fixed;inset:0;z-index:2000;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:16px;cursor:zoom-out';
+  o.innerHTML = '<img src="' + src + '" alt="" style="max-width:100%;max-height:100%;border-radius:10px">';
+  o.onclick = () => o.remove(); document.body.appendChild(o);
+}
+// Printing opens every product so the PDF lists all items; the choice made on screen is restored afterwards
+window.addEventListener('beforeprint', () => document.querySelectorAll('#pubList details').forEach(d => { d.dataset.was = d.open ? '1' : '0'; d.open = true; }));
+window.addEventListener('afterprint', () => document.querySelectorAll('#pubList details').forEach(d => { if (d.dataset.was !== undefined) d.open = d.dataset.was === '1'; }));
 function pubDownload() {
   const list = pubShown();
   if (!list.length) { toast('Nothing to download', 'wrn'); return; }
