@@ -2113,7 +2113,72 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <button class="sheet-close" onclick="closeSheet('keepSheet')"><i data-ic="x"></i></button>
     </div>
     <div id="keepBody" style="padding:16px;display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow-y:auto"></div>
-    <div class="sheet-footer"><button class="btn btn-ghost btn-full" onclick="closeSheet('keepSheet')">Close</button></div>
+    <div class="sheet-footer"><button class="btn btn-ghost btn-full" id="keepExportBtn" onclick="openKeepExport()" style="display:none"><i data-ic="download"></i> Download (PDF, CSV, Excel)</button><button class="btn btn-ghost btn-full" onclick="closeSheet('keepSheet')">Close</button></div>
+  </div>
+</div>
+
+<!-- Machines Batch 2: outward, parts list, Open items export (after keepSheet so they open on top of it) -->
+<div class="sheet-overlay" id="machOutSheet" onclick="sheetBgClose(event,'machOutSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title" id="mfoTitle">Send machine</div>
+      <button class="sheet-close" onclick="closeSheet('machOutSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body">
+      <div class="info-box" id="mfoInfo" style="font-size:12px"></div>
+      <div class="form-group" id="mfoRecvBox"><label class="form-label">Receiver *</label>
+        <input class="form-input" id="mfoRecv" maxlength="80" placeholder="Person or company" autocomplete="off"></div>
+      <div class="form-group" id="mfoRetBox"><label class="form-label">Will it come back?</label>
+        <div class="type-toggle">
+          <button type="button" class="type-btn in-on" id="mfoRet" onclick="mfoSetRet(true)">Returnable</button>
+          <button type="button" class="type-btn" id="mfoFinal" onclick="mfoSetRet(false)">Non-returnable</button>
+        </div></div>
+      <div class="form-group" id="mfoDateBox"><label class="form-label">Return by *</label>
+        <input class="form-input" type="date" id="mfoDate"></div>
+      <div class="form-group"><label class="form-label">Note</label>
+        <input class="form-input" id="mfoNote" maxlength="200" autocomplete="off"></div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-primary btn-full" id="mfoSave" onclick="saveMachOut()">Save</button>
+      <button class="btn btn-ghost btn-full" onclick="closeSheet('machOutSheet')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="machPartsSheet" onclick="sheetBgClose(event,'machPartsSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title">Machine parts list</div>
+      <button class="sheet-close" onclick="closeSheet('machPartsSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body">
+      <div class="info-box" style="font-size:12px">One part name per line. These appear as choices when a machine comes in with parts missing. Parts already marked out on a machine are not changed.</div>
+      <textarea class="form-input" id="mpText" rows="8" style="font-family:var(--body)"></textarea>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-primary btn-full" id="mpSave" onclick="saveMachParts()">Save</button>
+      <button class="btn btn-ghost btn-full" onclick="closeSheet('machPartsSheet')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="keepExportSheet" onclick="sheetBgClose(event,'keepExportSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title">Download Open items</div>
+      <button class="sheet-close" onclick="closeSheet('keepExportSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-bottom:8px"><input type="checkbox" id="kxOver"> Overdue only</label>
+      <div id="kxCount" style="font-size:12px;color:var(--muted);margin-bottom:10px"></div>
+      <button class="btn btn-ghost btn-full" onclick="keepExport('pdf')" style="margin-bottom:8px"><i data-ic="printer"></i> PDF (print window)</button>
+      <button class="btn btn-ghost btn-full" onclick="keepExport('csv')" style="margin-bottom:8px"><i data-ic="file-text"></i> CSV</button>
+      <button class="btn btn-ghost btn-full" onclick="keepExport('xlsx')"><i data-ic="download"></i> Excel (.xlsx)</button>
+    </div>
+    <div class="sheet-footer"><button class="btn btn-ghost btn-full" onclick="closeSheet('keepExportSheet')">Close</button></div>
   </div>
 </div>
 
@@ -3008,7 +3073,7 @@ function renderGroupSheet() {
 function setGroup(id) {
   delete _xg[S.activeGroupId]; delete _xg[id];   // the groups being left / entered are re-read next time
   S.activeGroupId = id; save();
-  _inbox = []; _inboxPrompted = false; updateInboxBadge(); _keepOpen = []; updateKeepBanner();
+  _inbox = []; _inboxPrompted = false; updateInboxBadge(); _keepOpen = []; _keepMach = { machines: [], parts: [] }; updateKeepBanner();
   updateTopbar(); renderHome(); updateAlertBadge();
   const g = S.groups.find(g => g.id === id);
   document.getElementById('groupSubText').textContent = g?.name || '';
@@ -3381,23 +3446,28 @@ async function deletePurpose(i) {
 // ── OPEN KEEP-UNTIL ITEMS (N7d-1) ──
 // Form entries with a keep-until date stay open until a member marks them Returned or Disposed.
 let _keepOpen = [], _keepBusy = false;
+let _keepMach = { machines: [], parts: [] };   // Machines section of Open items (Batch 2)
 const KEEP_SOON_DAYS = 7;
 const keepDays = e => daysUntil(e.keepUntil);
 
 async function syncKeepOpen() {
   const g = S.activeGroupId; if (!g || S.user?.isDemo) return false;
+  let changed = false;
   try {
-    const r = await fetch(`${RAILWAY_URL}/api/keep-open?groupId=${encodeURIComponent(g)}`);
-    if (!r.ok) return false;
-    const rows = await r.json();
-    if (S.activeGroupId !== g || JSON.stringify(rows) === JSON.stringify(_keepOpen)) return false;
-    _keepOpen = rows; return true;
+    const q = encodeURIComponent(g);
+    const [r, mr] = await Promise.all([fetch(`${RAILWAY_URL}/api/keep-open?groupId=${q}`), fetch(`${RAILWAY_URL}/api/machines/open?groupId=${q}`).catch(() => null)]);
+    if (S.activeGroupId !== g) return false;
+    if (r.ok) { const rows = await r.json(); if (JSON.stringify(rows) !== JSON.stringify(_keepOpen)) { _keepOpen = rows; changed = true; } }
+    if (mr && mr.ok) { const mj = await mr.json(); if (JSON.stringify(mj) !== JSON.stringify(_keepMach)) { _keepMach = mj; changed = true; } }
   } catch (e) { return false; }
+  return changed;
 }
 
 function keepCounts() {
   let over = 0, soon = 0;
-  _keepOpen.forEach(e => { const d = keepDays(e); if (d === null) return; if (d < 0) over++; else if (d <= KEEP_SOON_DAYS) soon++; });
+  const tally = d => { if (d === null) return; if (d < 0) over++; else if (d <= KEEP_SOON_DAYS) soon++; };
+  _keepOpen.forEach(e => tally(keepDays(e)));
+  (_keepMach.machines || []).forEach(m => tally(daysUntil(m.outKind ? m.returnBy : m.dueDate)));
   return { over, soon };
 }
 
@@ -3412,7 +3482,7 @@ function updateKeepBanner() {
     document.getElementById('keepBannerSub').textContent = over && soon ? `${soon} more due within ${KEEP_SOON_DAYS} days · tap to review` : 'Tap to review';
   }
   const sub = document.getElementById('keepRowSub');
-  if (sub) sub.textContent = _keepOpen.length ? `${_keepOpen.length} open${over ? ' · ' + over + ' overdue' : ''}` : 'Nothing to return';
+  if (sub) sub.textContent = keepTotal() ? `${keepTotal()} open${over ? ' · ' + over + ' overdue' : ''}` : 'Nothing to return';
 }
 
 function openKeep() {
@@ -3446,11 +3516,12 @@ function keepCardHTML(e) {
 }
 
 function renderKeep() {
-  const { over } = keepCounts();
-  document.getElementById('keepTitle').textContent = _keepOpen.length ? `${_keepOpen.length} open${over ? ' · ' + over + ' overdue' : ''}` : 'Open items';
-  document.getElementById('keepBody').innerHTML = _keepOpen.length
-    ? _keepOpen.map(keepCardHTML).join('')
+  const { over } = keepCounts(), total = keepTotal();
+  document.getElementById('keepTitle').textContent = total ? `${total} open${over ? ' · ' + over + ' overdue' : ''}` : 'Open items';
+  document.getElementById('keepBody').innerHTML = total
+    ? _keepOpen.map(keepCardHTML).join('') + keepMachHTML()
     : ('<div class="empty"><div class="empty-icon">' + ic('hourglass') + '</div><p>Nothing to return or dispose.</p></div>');
+  const ex = document.getElementById('keepExportBtn'); if (ex) ex.style.display = (isAdmin() && total) ? '' : 'none';
 }
 
 function keepWord(how, out) { return how === 'RETURNED' ? (out ? 'Came back' : 'Returned') : (out ? 'Not returning' : 'Disposed'); }
@@ -7233,7 +7304,7 @@ const M_PARTS = ['Tank', 'Solenoid valve', 'Pump'];
 let _mach = [], _machGid = null, _machLoading = false, _mFilter = 'ALL', _machViewId = null, _machEditId = null, _mfParts = [], _mfCond = 'GOOD', _mbData = [];
 
 const machWho = () => S.user?.name || S.user?.email || '';
-const getMach = id => _mach.find(m => m.id === id);
+const getMach = id => _mach.find(m => m.id === id) || _machArch.find(m => m.id === id);
 const machBad = m => (m.openParts || []).length > 0;
 const machFmt = d => { if (!d) return ''; const t = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d); return isNaN(t) ? '' : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
 
@@ -7251,7 +7322,7 @@ async function syncMachines() {
 }
 function machEnter() {   // called when the Machines pill is opened
   if (_machGid !== gid()) { _mach = []; _machGid = gid(); }
-  renderMachineList();
+  renderMachineList(); loadMachPartNames();
   syncMachines().then(ok => { if (ok && stockMode === 'machines') { renderMachineList(); if (document.getElementById('machViewSheet').classList.contains('open')) renderMachView(); } });
 }
 
@@ -7259,21 +7330,23 @@ function machEnter() {   // called when the Machines pill is opened
 function mBadgesHTML(m) {
   const st = `<span class="badge ${M_ST_CLS[m.status] || 'bg-gray'}"${m.status === 'NEW' ? ' style="background:#e8f0fe;color:#1a56c4"' : ''}>${M_ST[m.status] || _esc(m.status)}</span>`;
   const pu = m.purpose ? `<span class="badge bg-gray">${M_PU[m.purpose]}</span>` : '';
+  if (m.archived) return st + pu + (m.outKind === 'SCRAPPED' ? '<span class="badge bg-red">Scrapped</span>' : `<span class="badge bg-gray">Sent to ${_esc(m.outTo)}</span>`);
   const cond = machBad(m) ? `<span class="badge bg-red">Bad: ${m.openParts.map(p => _esc(p.part)).join(', ')} missing</span>` : '<span class="badge bg-green">Good</span>';
-  return st + pu + cond;
+  const out = m.outKind === 'SENT_RETURNABLE' ? `<span class="badge bg-warn">Out: ${_esc(m.outTo)} · back by ${machFmt(m.returnBy)}</span>` : '';
+  return st + pu + out + cond;
 }
 
 function renderMachineList() {
   const el = document.getElementById('invList'); if (!el) return;
   const q = (document.getElementById('machSearch')?.value || '').trim().toLowerCase();
-  const all = _mach;
-  const cnt = k => k === 'ALL' ? all.length : k === 'BAD' ? all.filter(machBad).length : all.filter(m => m.status === k).length;
-  const list = all.filter(m => (_mFilter === 'ALL' || (_mFilter === 'BAD' ? machBad(m) : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes)));
+  const all = _mFilter === 'ARCH' ? _machArch : _mach;
+  const cnt = k => k === 'ALL' ? _mach.length : k === 'BAD' ? _mach.filter(machBad).length : k === 'OUT' ? _mach.filter(m => m.outKind).length : _mach.filter(m => m.status === k).length;
+  const list = all.filter(m => (_mFilter === 'ALL' || _mFilter === 'ARCH' || (_mFilter === 'BAD' ? machBad(m) : _mFilter === 'OUT' ? !!m.outKind : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes)));
   const title = document.getElementById('invCountTitle');
   if (title) title.textContent = `${list.length} Machine${list.length !== 1 ? 's' : ''}`;
   updateLocPrintAllBtn();
-  const chips = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA'], ['BAD', 'Bad condition']]
-    .map(([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${l} (${cnt(k)})</button>`).join('');
+  const chips = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA'], ['OUT', 'Out'], ['BAD', 'Bad condition']].concat(isAdmin() ? [['ARCH', 'Archived']] : [])
+    .map(([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`).join('') + (isAdmin() ? '<button type="button" class="exp-chip" style="border-style:dashed" onclick="openMachParts()">Edit parts list</button>' : '');
   const bar = `<div style="display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none">${chips}</div>`;
   if (!list.length) {
     const msg = (q || _mFilter !== 'ALL') ? 'No machines match.' : (_machLoading ? 'Loading machines…' : 'No machines yet.<br>Tap + Machine to add one' + (isAdmin() ? ', or Bulk to upload many.' : '.'));
@@ -7286,7 +7359,6 @@ function renderMachineList() {
       <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m)}</div></div>
     <span style="color:var(--muted);font-size:20px">›</span></div>`).join('');
 }
-function setMFilter(k) { _mFilter = k; renderMachineList(); }
 
 // ── detail sheet ──
 function openMachView(id) {
@@ -7298,31 +7370,43 @@ function openMachView(id) {
 function renderMachView() {
   const m = getMach(_machViewId); if (!m) { closeSheet('machViewSheet'); return; }
   document.getElementById('machViewTitle').textContent = m.name;
+  const adm = isAdmin(), live = !m.archived && !m.outKind;
   const row = (l, v) => v ? `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px"><span style="color:var(--muted)">${l}</span><span style="text-align:right;font-weight:600">${_esc(v)}</span></div>` : '';
   const statusChips = Object.keys(M_ST).map(k => `<button type="button" class="exp-chip${m.status === k ? ' on' : ''}" onclick="machSetStatus('${k}')">${M_ST[k]}</button>`).join('');
   const parts = (m.openParts || []).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)">
       <div style="flex:1"><div style="font-weight:700;font-size:13px">${_esc(p.part)}</div><div style="font-size:11px;color:var(--muted)">${_esc(p.note || '')}${p.outTo ? ' · to ' + _esc(p.outTo) : ''} · ${machFmt(p.outAt)}</div></div>
       <button class="btn btn-ghost btn-sm" onclick="machPartBack(${p.id})">Back in</button></div>`).join('');
+  const names = machPartNames();
+  const statusBlock = live ? `<div class="form-label" style="margin-top:14px">Status</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${statusChips}</div>
+    <input class="form-input" id="machTestedBy" placeholder="Tested by (saved with Testing / Tested)" value="${_esc(m.testedBy || machWho())}" maxlength="80" style="margin-top:8px" autocomplete="off">` : '';
+  const partsBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Parts out of this machine</div>
+    ${parts || '<div style="font-size:12px;color:var(--muted);padding:4px 0">None. The machine is complete.</div>'}
+    <div style="display:flex;gap:8px;margin-top:8px"><input class="form-input" id="machPartIn" list="machPartList" placeholder="Part, e.g. Pump" maxlength="60" style="flex:1" autocomplete="off">
+      <datalist id="machPartList">${names.map(p => `<option value="${_esc(p)}">`).join('')}</datalist>
+      <input class="form-input" id="machPartTo" placeholder="Taken to (optional)" maxlength="80" style="flex:1" autocomplete="off">
+      <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark out</button></div>`;
+  let actions = '';
+  if (live) actions = `<div class="form-label" style="margin-top:14px">Outward</div><div style="display:flex;gap:8px;flex-wrap:wrap">
+    ${m.status === 'TESTED' ? `<button class="btn btn-ghost btn-sm" onclick="machKeep('${m.id}')">Keep ${_keepMach.days || 15} more days</button>` : ''}
+    ${adm ? `<button class="btn btn-ghost btn-sm" onclick="openMachOut('SEND','${m.id}')">Send to someone</button><button class="btn btn-danger btn-sm" onclick="openMachOut('SCRAP','${m.id}')">Scrap</button>` : '<span style="font-size:12px;color:var(--muted)">Send and Scrap are done by an admin.</span>'}</div>`;
+  else if (m.outKind === 'SENT_RETURNABLE') actions = `<div style="margin-top:14px"><button class="btn btn-primary btn-sm" onclick="machReturn('${m.id}')">${ic('undo-2')} Came back to the lab</button></div>`;
+  else if (m.archived && adm) actions = `<div style="margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="machRestore('${m.id}')">Restore to the active list</button></div>`;
+  const outRows = m.outKind ? row(m.outKind === 'SCRAPPED' ? 'Scrapped on' : 'Sent to', m.outKind === 'SCRAPPED' ? machFmt(m.outDate) : m.outTo + ' · ' + machFmt(m.outDate)) + (m.outKind === 'SENT_RETURNABLE' ? row('Back by', machFmt(m.returnBy)) : '') + row('Outward note', m.outNote) : '';
   document.getElementById('machViewBody').innerHTML = `
     <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${mBadgesHTML(m)}</div>
     ${row('Serial / NVM', m.serial || 'None')}${row('LabStock ID', m.qrId)}${row('Location', m.location)}${row('Request ID', m.requestId)}
-    ${row('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : ''))}${row('Tested on', machFmt(m.testedOn))}${row('Notes', m.notes)}
-    <div class="form-label" style="margin-top:14px">Status</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">${statusChips}</div>
-    <div class="form-label" style="margin-top:14px">Parts out of this machine</div>
-    ${parts || '<div style="font-size:12px;color:var(--muted);padding:4px 0">None. The machine is complete.</div>'}
-    <div style="display:flex;gap:8px;margin-top:8px"><input class="form-input" id="machPartIn" list="machPartList" placeholder="Part taken out, e.g. Pump" maxlength="60" style="flex:1" autocomplete="off">
-      <datalist id="machPartList">${M_PARTS.map(p => `<option value="${p}">`).join('')}</datalist>
-      <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark out</button></div>
+    ${row('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : ''))}${row('Tested on', machFmt(m.testedOn))}${row('Tested by', m.status === 'TESTED' || m.status === 'TESTING' ? m.testedBy : '')}${row('Dispose by', machFmt(m.dueDate))}${outRows}${row('Notes', m.notes)}
+    ${statusBlock}${partsBlock}${actions}
     <div class="form-label" style="margin-top:14px">History</div><div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>`;
-  document.getElementById('machViewFoot').innerHTML = (isAdmin() ? `<button class="btn btn-ghost btn-full" onclick="openMachSheet('${m.id}')"><i data-ic="pencil"></i> Edit details</button><button class="btn btn-danger btn-full" onclick="deleteMach('${m.id}')"><i data-ic="trash-2"></i> Delete</button>` : '') + `<button class="btn btn-ghost btn-full" onclick="closeSheet('machViewSheet')">Close</button>`;
+  document.getElementById('machViewFoot').innerHTML = (adm ? `<button class="btn btn-ghost btn-full" onclick="openMachSheet('${m.id}')"><i data-ic="pencil"></i> Edit details</button><button class="btn btn-danger btn-full" onclick="deleteMach('${m.id}')"><i data-ic="trash-2"></i> Delete</button>` : '') + `<button class="btn btn-ghost btn-full" onclick="closeSheet('machViewSheet')">Close</button>`;
   hydrateIcons(document.getElementById('machViewFoot'));
 }
 async function loadMachHistory(id) {
   try {
     const rows = await pApi('GET', `/api/machines/${encodeURIComponent(id)}/history?groupId=${encodeURIComponent(gid())}`);
     if (_machViewId !== id) return;
-    const txt = h => h.kind === 'STATUS' ? `Status ${M_ST[h.from] || h.from} → ${M_ST[h.to] || h.to}` : h.kind === 'CREATED' ? (h.note || 'Inward') : h.kind === 'PART_OUT' ? `Part out: ${h.to}` : h.kind === 'PART_BACK' ? `Part back: ${h.from}` : h.kind === 'PURPOSE' ? `Purpose ${M_PU[h.from] || 'none'} → ${M_PU[h.to] || 'none'}` : (h.note || h.kind);
+    const txt = h => h.kind === 'STATUS' ? `Status ${M_ST[h.from] || h.from} → ${M_ST[h.to] || h.to}` : h.kind === 'CREATED' ? (h.note || 'Inward') : h.kind === 'PART_OUT' ? `Part out: ${h.to}` : h.kind === 'PART_BACK' ? `Part back: ${h.from}` : h.kind === 'SENT' ? `Sent to ${h.to}${h.note ? ' · ' + h.note : ''}` : h.kind === 'SCRAPPED' ? 'Scrapped' : h.kind === 'RETURNED' ? 'Came back from ' + h.from : h.kind === 'KEEP' ? 'Kept: ' + h.note : h.kind === 'RESTORED' ? 'Restored' : h.kind === 'PURPOSE' ? `Purpose ${M_PU[h.from] || 'none'} → ${M_PU[h.to] || 'none'}` : (h.note || h.kind);
     const el = document.getElementById('machHistory'); if (!el) return;
     el.innerHTML = rows.length ? rows.map(h => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div style="color:var(--text);font-weight:600">${_esc(txt(h))}</div><div>${_esc(h.by || '')} · ${machFmt(h.at)}</div></div>`).join('') : 'No history yet.';
   } catch (e) { const el = document.getElementById('machHistory'); if (el) el.textContent = 'Could not load history'; }
@@ -7330,9 +7414,9 @@ async function loadMachHistory(id) {
 async function machSetStatus(to) {
   const m = getMach(_machViewId); if (!m || m.status === to) return;
   try {
-    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/status`, { groupId: gid(), status: to, person: machWho() });
+    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/status`, { groupId: gid(), status: to, person: machWho(), testedBy: (document.getElementById('machTestedBy')?.value || '').trim() });
     logAct(`Machine ${m.name}: ${M_ST[m.status]} → ${M_ST[to]}`);
-    m.status = to; m.testedOn = to === 'TESTED' ? (r.testedOn || '') : ''; save();
+    m.status = to; m.testedOn = to === 'TESTED' ? (r.testedOn || '') : ''; m.dueDate = to === 'TESTED' ? (r.dueDate || '') : ''; m.keepUntil = ''; if (r.testedBy) m.testedBy = r.testedBy; save(); syncKeepOpen().then(ch => { if (ch) { updateKeepBanner(); } });
     renderMachView(); renderMachineList(); loadMachHistory(m.id);
   } catch (e) { toast(e.message, 'err'); syncMachines().then(() => { renderMachView(); renderMachineList(); }); }
 }
@@ -7341,15 +7425,15 @@ async function machPartBack(pid) {
   try {
     await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/part-back`, { groupId: gid(), partId: pid, person: machWho() });
     m.openParts = m.openParts.filter(p => p.id !== pid);
-    renderMachView(); renderMachineList(); loadMachHistory(m.id);
+    renderMachView(); renderMachineList(); loadMachHistory(m.id); syncKeepOpen().then(ch => { if (ch) updateKeepBanner(); });
   } catch (e) { toast(e.message, 'err'); }
 }
 async function machPartOut() {
   const m = getMach(_machViewId), inp = document.getElementById('machPartIn'); if (!m || !inp) return;
   const part = inp.value.trim(); if (!part) { toast('Enter the part name', 'err'); return; }
   try {
-    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/part-out`, { groupId: gid(), part, person: machWho() });
-    m.openParts.push(r.part); logAct(`Machine ${m.name}: part out ${part}`);
+    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/part-out`, { groupId: gid(), part, outTo: (document.getElementById('machPartTo')?.value || '').trim(), person: machWho() });
+    m.openParts.push(r.part); logAct(`Machine ${m.name}: part out ${part}`); syncKeepOpen().then(ch => { if (ch) updateKeepBanner(); });
     renderMachView(); renderMachineList(); loadMachHistory(m.id);
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -7370,9 +7454,10 @@ function mfSetCond(c) {
   document.getElementById('mfCondBad').className = 'type-btn' + (c === 'BAD' ? ' in-on' : '');
   document.getElementById('mfPartsBox').style.display = c === 'BAD' ? '' : 'none';
 }
-function mfToggleCondChip(p) { const i = _mfParts.indexOf(p); if (i >= 0) _mfParts.splice(i, 1); else _mfParts.push(p); mfRenderChips(); }
+function mfToggleCondChip(k) { const p = _mfNames[k], i = _mfParts.indexOf(p); if (i >= 0) _mfParts.splice(i, 1); else _mfParts.push(p); mfRenderChips(); }
 function mfRenderChips() {
-  document.getElementById('mfPartChips').innerHTML = M_PARTS.map(p => `<button type="button" class="exp-chip${_mfParts.includes(p) ? ' on' : ''}" onclick="mfToggleCondChip('${p}')">${p}</button>`).join('');
+  _mfNames = machPartNames();
+  document.getElementById('mfPartChips').innerHTML = _mfNames.map((p, k) => `<button type="button" class="exp-chip${_mfParts.includes(p) ? ' on' : ''}" onclick="mfToggleCondChip(${k})">${_esc(p)}</button>`).join('');
 }
 function openMachSheet(id) {
   if (id && !isAdmin()) return;
@@ -7479,6 +7564,187 @@ async function machBulkImport() {
     await syncMachines(); if (stockMode === 'machines') renderMachineList();
   } catch (e) { toast('Import failed: ' + e.message, 'err'); }
   btn.disabled = false;
+}
+
+// ═══════════ MACHINES (Batch 2): outward, Open items, parts list, export ═══════════
+let _machArch = [], _machPartNames = null, _mfNames = [], _mfoMode = 'SEND', _mfoId = null, _mfoRetOn = true;
+const machPartNames = () => _machPartNames || M_PARTS;
+const getMachAny = id => getMach(id) || (_keepMach.machines || []).find(m => m.id === id);
+const keepTotal = () => _keepOpen.length + (_keepMach.machines || []).length + (_keepMach.parts || []).length;
+async function loadMachPartNames() {
+  try { const r = await pApi('GET', `/api/groups/${encodeURIComponent(gid())}/machine-parts`); if (Array.isArray(r.parts) && r.parts.length) _machPartNames = r.parts; } catch (e) {}
+}
+async function loadMachArchived() {
+  try { _machArch = await pApi('GET', `/api/machines?groupId=${encodeURIComponent(gid())}&archived=1`); if (_mFilter === 'ARCH') renderMachineList(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+function setMFilter(k) { _mFilter = k; renderMachineList(); if (k === 'ARCH') loadMachArchived(); }
+
+// After any machine change: refresh the machine list, the Open items sheet and the detail sheet.
+async function machRefreshAll() {
+  await Promise.all([syncMachines(), syncKeepOpen()]);
+  updateKeepBanner();
+  if (document.getElementById('keepSheet').classList.contains('open')) renderKeep();
+  if (stockMode === 'machines' && curTab === 'inv') renderMachineList();
+  if (_mFilter === 'ARCH') loadMachArchived();
+  if (document.getElementById('machViewSheet').classList.contains('open')) {
+    if (getMach(_machViewId)) { renderMachView(); loadMachHistory(_machViewId); } else closeSheet('machViewSheet');
+  }
+}
+
+// ── outward sheet (Send / Scrap) ──
+function mfoSetRet(on) {
+  _mfoRetOn = on;
+  document.getElementById('mfoRet').className = 'type-btn' + (on ? ' in-on' : '');
+  document.getElementById('mfoFinal').className = 'type-btn' + (!on ? ' in-on' : '');
+  document.getElementById('mfoDateBox').style.display = on && _mfoMode === 'SEND' ? '' : 'none';
+}
+function openMachOut(mode, id) {
+  if (!isAdmin()) { toast('Admin only', 'err'); return; }
+  const m = getMachAny(id); if (!m) return;
+  _mfoMode = mode; _mfoId = id;
+  const send = mode === 'SEND';
+  document.getElementById('mfoTitle').textContent = (send ? 'Send: ' : 'Scrap: ') + m.name;
+  document.getElementById('mfoInfo').innerHTML = send
+    ? 'The whole machine leaves the lab. <b>Returnable</b> stays in the list as Out until it comes back. <b>Non-returnable</b> is archived.'
+    : 'The machine is archived, not deleted: its history stays. An admin can restore it later.';
+  document.getElementById('mfoRecvBox').style.display = send ? '' : 'none';
+  document.getElementById('mfoRetBox').style.display = send ? '' : 'none';
+  document.getElementById('mfoRecv').value = ''; document.getElementById('mfoNote').value = '';
+  const d = new Date(); d.setDate(d.getDate() + 7); document.getElementById('mfoDate').value = localDateStr(d);
+  document.getElementById('mfoSave').textContent = send ? 'Send out' : 'Scrap machine';
+  mfoSetRet(true);
+  openSheet('machOutSheet');
+}
+async function saveMachOut() {
+  const send = _mfoMode === 'SEND', m = getMachAny(_mfoId); if (!m) return;
+  const receiver = document.getElementById('mfoRecv').value.trim(), note = document.getElementById('mfoNote').value.trim(), returnBy = document.getElementById('mfoDate').value;
+  if (send && !receiver) { toast('Enter the receiver', 'err'); return; }
+  if (send && _mfoRetOn && !returnBy) { toast('Enter the return date', 'err'); return; }
+  if (!send && !confirm(`Scrap "${m.name}"?\n\nIt leaves the active list. History is kept.`)) return;
+  const btn = document.getElementById('mfoSave'); btn.disabled = true;
+  try {
+    await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/${send ? 'send' : 'scrap'}`,
+      { groupId: gid(), adminEmail: S.user?.email, person: machWho(), receiver, returnable: _mfoRetOn, returnBy: _mfoRetOn ? returnBy : '', note });
+    logAct(send ? `Machine sent: ${m.name} to ${receiver}${_mfoRetOn ? ' (returnable)' : ''}` : `Machine scrapped: ${m.name}`); save();
+    closeSheet('machOutSheet'); await machRefreshAll();
+  } catch (e) { toast(e.message, 'err'); }
+  btn.disabled = false;
+}
+async function machSimple(id, action, doneMsg, confirmMsg) {
+  const m = getMachAny(id); if (!m) return;
+  if (confirmMsg && !confirm(confirmMsg)) return;
+  try {
+    await pApi('POST', `/api/machines/${encodeURIComponent(id)}/${action}`, { groupId: gid(), adminEmail: S.user?.email, person: machWho() });
+    logAct(`Machine ${m.name}: ${doneMsg}`); save(); toast(doneMsg, 'ok'); await machRefreshAll();
+  } catch (e) { toast(e.message, 'err'); await machRefreshAll(); }
+}
+const machKeep = id => machSimple(id, 'keep', 'Kept for another ' + (_keepMach.days || 15) + ' days');
+const machReturn = id => machSimple(id, 'return', 'Back in the lab');
+const machRestore = id => machSimple(id, 'restore', 'Restored', 'Restore this machine to the active list?');
+async function keepPartBack(machineId, partId) {
+  try {
+    await pApi('POST', `/api/machines/${encodeURIComponent(machineId)}/part-back`, { groupId: gid(), partId, person: machWho() });
+    toast('Part back in', 'ok'); await machRefreshAll();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── parts list (admin) ──
+function openMachParts() {
+  if (!isAdmin()) return;
+  document.getElementById('mpText').value = machPartNames().join('\n');
+  openSheet('machPartsSheet');
+}
+async function saveMachParts() {
+  const parts = document.getElementById('mpText').value.split('\n').map(s => s.trim()).filter(Boolean);
+  if (!parts.length) { toast('Keep at least one part name', 'err'); return; }
+  try {
+    const r = await pApi('PUT', `/api/groups/${encodeURIComponent(gid())}/machine-parts`, { adminEmail: S.user?.email, parts });
+    _machPartNames = r.parts; closeSheet('machPartsSheet'); toast('Parts list saved', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── Open items: machine section ──
+function dueTag(d, dateStr, word) {
+  if (d === null) return ['', 'var(--muted)'];
+  if (d < 0) return [`Overdue ${-d} d · ${word} was ${fmtDateShort(dateStr)}`, 'var(--danger)'];
+  if (d === 0) return [`${word} today`, 'var(--warn)'];
+  if (d <= KEEP_SOON_DAYS) return [`${word} in ${d} d · ${fmtDateShort(dateStr)}`, 'var(--warn)'];
+  return [`${word} ${fmtDateShort(dateStr)} (in ${d} d)`, 'var(--muted)'];
+}
+function keepMachHTML() {
+  const adm = isAdmin(), card = (inner, bad) => `<div style="background:var(--surface2);border:1.5px solid ${bad ? '#ffc9cb' : 'var(--border)'};border-radius:var(--r);padding:14px">${inner}</div>`;
+  const head = (m) => `<div style="font-weight:700;font-size:14px">${ic('cpu')} ${_esc(m.name)} <span style="font-family:var(--mono);font-size:12px;color:var(--muted)">${_esc(m.serial || m.qrId)}</span></div>`;
+  const btn = (label, fn, primary) => `<button class="btn ${primary ? 'btn-primary' : 'btn-ghost'} btn-sm" style="flex:1" onclick="${fn}">${label}</button>`;
+  const out = [];
+  (_keepMach.machines || []).forEach(m => {
+    if (m.outKind) {
+      const d = daysUntil(m.returnBy), [tag, col] = dueTag(d, m.returnBy, 'Back by');
+      out.push(card(`${head(m)}<div style="font-size:12px;color:var(--muted);margin-top:2px">Sent to ${_esc(m.outTo)} on ${fmtDateShort(m.outDate)} · returnable</div>
+        <div style="font-size:13px;font-weight:700;color:${col};margin-top:8px">${ic('hourglass')} ${tag}</div>
+        ${m.outNote ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">${_esc(m.outNote)}</div>` : ''}
+        <div style="display:flex;gap:8px;margin-top:10px">${btn(ic('undo-2') + ' Came back', `machReturn('${m.id}')`, true)}</div>`, d !== null && d < 0));
+    } else {
+      const d = daysUntil(m.dueDate), [tag, col] = dueTag(d, m.dueDate, 'Dispose by');
+      out.push(card(`${head(m)}<div style="font-size:12px;color:var(--muted);margin-top:2px">Tested ${fmtDateShort(m.testedOn)}${m.testedBy ? ' by ' + _esc(m.testedBy) : ''}</div>
+        <div style="font-size:13px;font-weight:700;color:${col};margin-top:8px">${ic('hourglass')} ${tag}</div>
+        <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m)}</div>
+        <div style="display:flex;gap:8px;margin-top:10px">${btn('Keep', `machKeep('${m.id}')`, false)}${adm ? btn('Send', `openMachOut('SEND','${m.id}')`, false) + btn(ic('trash-2') + ' Scrap', `openMachOut('SCRAP','${m.id}')`, true) : ''}</div>`, d !== null && d < 0));
+    }
+  });
+  (_keepMach.parts || []).forEach(p => out.push(card(`<div style="font-weight:700;font-size:14px">${ic('wrench')} ${_esc(p.part)} <span style="font-size:12px;color:var(--muted);font-weight:400">from ${_esc(p.machineName)} (${_esc(p.qrId)})</span></div>
+    <div style="font-size:12px;color:var(--muted);margin-top:2px">Out since ${fmtDateShort(String(p.outAt).slice(0, 10))}${p.outTo ? ' · to ' + _esc(p.outTo) : ''}${p.note ? ' · ' + _esc(p.note) : ''}</div>
+    <div style="display:flex;gap:8px;margin-top:10px">${btn(ic('undo-2') + ' Back in', `keepPartBack('${p.machineId}',${p.id})`, true)}</div>`)));
+  return out.join('');
+}
+
+// ── Open items export (admin): PDF, CSV, Excel ──
+const KX_HEAD = ['Type', 'Name', 'Serial / ID', 'Qty', 'From / Receiver', 'Direction', 'Purpose', 'Request ID', 'Due date', 'Days overdue', 'Status'];
+function keepExportRows(overOnly) {
+  const rows = [], od = d => (d !== null && d < 0) ? -d : '';
+  const add = (cells, d) => { if (overOnly && !(d !== null && d < 0)) return; rows.push(cells); };
+  _keepOpen.forEach(e => { const d = keepDays(e);
+    add(['Sample', e.itemName, '', e.qty + (e.unit && e.unit !== 'units' ? ' ' + e.unit : ''), e.type === 'OUT' ? (e.receiver || '') : (e.labMember || e.person || ''), e.type === 'OUT' ? 'Outward' : 'Inward', e.purpose || '', e.requestId || '', e.keepUntil || '', od(d), 'Open'], d); });
+  (_keepMach.machines || []).forEach(m => {
+    const o = !!m.outKind, due = o ? m.returnBy : m.dueDate, d = daysUntil(due);
+    add(['Machine', m.name, m.serial || m.qrId, 1, o ? m.outTo : '', o ? 'Outward' : '', M_PU[m.purpose] || '', m.requestId || '', due || '', od(d), o ? 'Out (returnable)' : 'Tested' + (m.testedBy ? ' by ' + m.testedBy : '')], d); });
+  (_keepMach.parts || []).forEach(p => add(['Part', `${p.part} (${p.machineName})`, p.qrId, 1, p.outTo || '', '', '', '', '', '', 'Part out'], null));
+  return rows;
+}
+function openKeepExport() {
+  if (!isAdmin()) { toast('Admin only', 'err'); return; }
+  document.getElementById('kxOver').checked = false;
+  document.getElementById('kxOver').onchange = updateKeepExportCount; updateKeepExportCount();
+  openSheet('keepExportSheet');
+}
+function updateKeepExportCount() { const n = keepExportRows(document.getElementById('kxOver').checked).length; document.getElementById('kxCount').textContent = n + ' row' + (n !== 1 ? 's' : '') + ' will be downloaded'; }
+async function keepExport(fmt) {
+  if (!isAdmin()) { toast('Admin only', 'err'); return; }
+  const rows = keepExportRows(document.getElementById('kxOver').checked);
+  if (!rows.length) { toast('Nothing to export', 'wrn'); return; }
+  const fname = `labstock_open_items_${localDateStr()}`, g = S.groups.find(x => x.id === gid());
+  try {
+    if (fmt === 'csv') {
+      dlFile(fname + '.csv', 'text/csv', '\uFEFF' + [KX_HEAD, ...rows].map(r => r.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n'));
+      toast('CSV downloaded', 'ok');
+    } else if (fmt === 'xlsx') {
+      await loadScriptOnce(XLSX_URL);
+      const ws = XLSX.utils.aoa_to_sheet([KX_HEAD, ...rows]);
+      ws['!cols'] = KX_HEAD.map((h, i) => ({ wch: Math.min(40, Math.max(h.length, ...rows.map(r => String(r[i] ?? '').length)) + 2) }));
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'Open items'); XLSX.writeFile(wb, fname + '.xlsx');
+      toast('Excel downloaded', 'ok');
+    } else {
+      const win = window.open('', '_blank'); if (!win) { toast('Allow popups for this site', 'err'); return; }
+      win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>LabStock Open items</title>
+      <style>*{box-sizing:border-box}body{font-family:Arial,sans-serif;padding:20px;color:#1a1a1a}h2{color:#2d6a4f;margin-bottom:4px}p{font-size:13px;color:#666;margin-bottom:16px}
+      table{width:100%;border-collapse:collapse;font-size:12px}th{background:#2d6a4f;color:white;padding:6px 8px;text-align:left}td{padding:6px 8px;border:1px solid #ddd}tr{page-break-inside:avoid}
+      button{background:#2d6a4f;color:white;border:none;padding:10px 24px;border-radius:6px;font-size:14px;cursor:pointer;margin-bottom:12px}@media print{button{display:none}body{padding:8px}}</style></head>
+      <body><h2>LabStock Open items</h2><p>${_esc(g ? g.name : '')} | ${new Date().toLocaleDateString()} | ${rows.length} row${rows.length !== 1 ? 's' : ''}</p>
+      <button onclick="window.print()">Print / Save as PDF</button><table><thead><tr>${KX_HEAD.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => '<tr>' + r.map(c => `<td>${_esc(c)}</td>`).join('') + '</tr>').join('')}</tbody></table></body></html>`);
+      win.document.close(); toast('Print window opened', 'ok');
+    }
+    closeSheet('keepExportSheet');
+  } catch (e) { toast('Export failed: ' + e.message, 'err'); }
 }
 
 function resetData() {
