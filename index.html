@@ -908,10 +908,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <!-- ══ INVENTORY ══ -->
     <div class="page" id="pg-inv">
       <!-- Items / Locations mode pill -->
-      <div class="type-toggle" style="margin:12px 16px 0;grid-template-columns:repeat(3,1fr)" id="stockModeToggle">
-        <button class="type-btn in-on" id="modeItems" onclick="setStockMode('items')" style="padding:9px"><i data-ic="package"></i> Items</button>
-        <button class="type-btn" id="modeLocations" onclick="setStockMode('locations')" style="padding:9px"><i data-ic="map-pin"></i> Locations</button>
-        <button class="type-btn" id="modeProducts" onclick="setStockMode('products')" style="padding:9px"><i data-ic="puzzle"></i> Products</button>
+      <div class="type-toggle" style="margin:12px 16px 0;grid-template-columns:repeat(4,1fr)" id="stockModeToggle">
+        <button class="type-btn in-on" id="modeItems" onclick="setStockMode('items')" style="padding:9px 2px;font-size:12px;gap:3px"><i data-ic="package"></i> Items</button>
+        <button class="type-btn" id="modeLocations" onclick="setStockMode('locations')" style="padding:9px 2px;font-size:12px;gap:3px"><i data-ic="map-pin"></i> Locations</button>
+        <button class="type-btn" id="modeProducts" onclick="setStockMode('products')" style="padding:9px 2px;font-size:12px;gap:3px"><i data-ic="puzzle"></i> Products</button>
+        <button class="type-btn" id="modeMachines" onclick="setStockMode('machines')" style="padding:9px 2px;font-size:12px;gap:3px"><i data-ic="cpu"></i> Machines</button>
       </div>
       <div class="search-wrap" id="itemSearchWrap">
         <span><i data-ic="search"></i></span>
@@ -924,6 +925,10 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <div class="search-wrap" id="prodSearchWrap" style="display:none">
         <span><i data-ic="search"></i></span>
         <input id="prodSearch" placeholder="Search products..." oninput="renderProductList();renderXg()">
+      </div>
+      <div class="search-wrap" id="machSearchWrap" style="display:none">
+        <span><i data-ic="search"></i></span>
+        <input id="machSearch" placeholder="Search machines (name, serial, ID, location)..." oninput="renderMachineList()">
       </div>
       <!-- Filter/Sort bar (Items mode only) -->
       <div id="invFilterRow" style="padding:8px 16px 0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none">
@@ -957,6 +962,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
           <button class="btn btn-ghost btn-sm" onclick="openLocationQRPrintAll()" id="btnLocPrintAll" style="display:none"><i data-ic="printer"></i> Print All</button>
           <button class="btn btn-primary btn-sm" onclick="newLocation()" id="btnNewLoc" style="display:none">+ Location</button>
           <button class="btn btn-primary btn-sm" onclick="newProduct()" id="btnNewProduct" style="display:none">+ Product</button>
+          <button class="btn btn-primary btn-sm" onclick="openMachSheet()" id="btnNewMachine" style="display:none">+ Machine</button>
+          <button class="btn btn-ghost btn-sm" onclick="openMachBulk()" id="btnMachBulk" style="display:none"><i data-ic="inbox"></i> Bulk</button>
           <button class="btn btn-ghost btn-sm" onclick="openBulk(stockMode==='products'?'products':'items')" id="btnBulk"><i data-ic="inbox"></i> Bulk</button>
           <button class="btn btn-primary btn-sm" onclick="openSheet('addItemSheet')" id="btnAddItem">+ Add</button>
           </div>
@@ -1887,6 +1894,85 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   </div>
 </div>
 
+<!-- ══ MACHINES (Batch 1) ══ -->
+<div class="sheet-overlay" id="machViewSheet" onclick="sheetBgClose(event,'machViewSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title" id="machViewTitle">Machine</div>
+      <button class="sheet-close" onclick="closeSheet('machViewSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body" id="machViewBody"></div>
+    <div class="sheet-footer" id="machViewFoot"></div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="machSheet" onclick="sheetBgClose(event,'machSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title" id="machSheetTitle">Machine inward</div>
+      <button class="sheet-close" onclick="closeSheet('machSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body">
+      <div class="form-group"><label class="form-label">Machine name / model *</label>
+        <input class="form-input" id="mfName" placeholder="e.g. RO Model X" maxlength="120" autocomplete="off"></div>
+      <div class="form-group"><label class="form-label">Serial / NVM number</label>
+        <input class="form-input" id="mfSerial" placeholder="Leave empty if the machine has none" maxlength="80" autocomplete="off">
+        <div style="font-size:11px;color:var(--muted);margin-top:4px">Without a number, the machine is identified by its LabStock ID (M-…).</div></div>
+      <div class="form-group" id="mfStatusBox"><label class="form-label">Status</label>
+        <select class="form-input" id="mfStatus">
+          <option value="NON_TESTED">Non-tested</option><option value="NEW">New</option><option value="TESTING">Testing</option>
+          <option value="TESTED">Tested</option><option value="RCA">RCA</option></select></div>
+      <div class="form-group"><label class="form-label">Purpose</label>
+        <select class="form-input" id="mfPurpose">
+          <option value="">Not set</option><option value="DEMO">Demo</option>
+          <option value="PARTICULAR">Particular testing</option><option value="FEATURE">Feature testing</option></select></div>
+      <div class="form-group"><label class="form-label">Location</label>
+        <input class="form-input" id="mfLoc" list="mfLocList" placeholder="e.g. Test bench 2" maxlength="120" autocomplete="off"><datalist id="mfLocList"></datalist></div>
+      <div class="form-group"><label class="form-label">Request ID (RCA)</label>
+        <input class="form-input" id="mfReq" maxlength="80" autocomplete="off"></div>
+      <div class="form-group" id="mfCondBox"><label class="form-label">Condition at inward</label>
+        <div class="type-toggle">
+          <button type="button" class="type-btn in-on" id="mfCondGood" onclick="mfSetCond('GOOD')">Good</button>
+          <button type="button" class="type-btn" id="mfCondBad" onclick="mfSetCond('BAD')">Bad</button>
+        </div>
+        <div id="mfPartsBox" style="display:none;margin-top:8px">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Which parts are missing or taken out?</div>
+          <div id="mfPartChips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+          <input class="form-input" id="mfPartOther" placeholder="Other parts, separated by commas" maxlength="120" style="margin-top:8px" autocomplete="off">
+        </div></div>
+      <div class="form-group"><label class="form-label">Notes</label>
+        <input class="form-input" id="mfNotes" maxlength="300" autocomplete="off"></div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-primary btn-full" id="mfSave" onclick="saveMach()">Save</button>
+      <button class="btn btn-ghost btn-full" onclick="closeSheet('machSheet')">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<div class="sheet-overlay" id="machBulkSheet" onclick="sheetBgClose(event,'machBulkSheet')">
+  <div class="sheet">
+    <div class="sheet-handle"></div>
+    <div class="sheet-hd">
+      <div class="sheet-title">Bulk upload machines</div>
+      <button class="sheet-close" onclick="closeSheet('machBulkSheet')"><i data-ic="x"></i></button>
+    </div>
+    <div class="sheet-body">
+      <div class="info-box" style="font-size:12px;margin-bottom:4px">One row per machine. Only <b>Machine name</b> is required. Status: New, Non-tested, Testing, Tested, RCA. Purpose: Demo, Particular testing, Feature testing. <b>Missing parts</b>: names separated by commas (empty = Good). A serial/NVM that already exists is skipped. Rows without a serial are always added, so do not upload the same file twice.</div>
+      <button class="btn btn-ghost btn-full btn-sm" onclick="machBulkTemplate()" style="margin-bottom:4px"><i data-ic="download"></i> Download Template CSV</button>
+      <div class="form-group"><label class="form-label">Upload File (.csv or .xlsx)</label>
+        <input type="file" class="form-input" id="mbFile" accept=".csv,.xlsx,.xls" onchange="machBulkPick(event)" style="padding:10px"></div>
+      <div id="mbPreview" style="display:none"></div>
+    </div>
+    <div class="sheet-footer">
+      <button class="btn btn-primary btn-full" id="mbImport" onclick="machBulkImport()" style="display:none"><i data-ic="check"></i> Import</button>
+      <button class="btn btn-ghost btn-full" onclick="closeSheet('machBulkSheet')">Close</button>
+    </div>
+  </div>
+</div>
+
 <!-- Product item IN / OUT sheet -->
 <div class="sheet-overlay" id="piMoveSheet" onclick="sheetBgClose(event,'piMoveSheet')">
   <div class="sheet">
@@ -2072,6 +2158,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 <script>
   // ── ICONS (Lucide, ISC licence): inline paths, no network request ──
 const ICONS = {"flask-conical":"<path d=\"M14 2v6a2 2 0 0 0 .245.96l5.51 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.755-2.96l5.51-10.08A2 2 0 0 0 10 8V2\" /><path d=\"M6.453 15h11.094\" /><path d=\"M8.5 2h7\" />","package":"<path d=\"M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z\" /><path d=\"M12 22V12\" /><polyline points=\"3.29 7 12 12 20.71 7\" /><path d=\"m7.5 4.27 9 5.15\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","trash-2":"<path d=\"M10 11v6\" /><path d=\"M14 11v6\" /><path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /><path d=\"M3 6h18\" /><path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","triangle-alert":"<path d=\"m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3\" /><path d=\"M12 9v4\" /><path d=\"M12 17h.01\" />","hourglass":"<path d=\"M5 22h14\" /><path d=\"M5 2h14\" /><path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\" /><path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\" />","clipboard-list":"<rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\" /><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\" /><path d=\"M12 11h4\" /><path d=\"M12 16h4\" /><path d=\"M8 11h.01\" /><path d=\"M8 16h.01\" />","printer":"<path d=\"M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2\" /><path d=\"M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6\" /><rect x=\"6\" y=\"14\" width=\"12\" height=\"8\" rx=\"1\" />","puzzle":"<path d=\"M15.39 4.39a1 1 0 0 0 1.68-.474 2.5 2.5 0 1 1 3.014 3.015 1 1 0 0 0-.474 1.68l1.683 1.682a2.414 2.414 0 0 1 0 3.414L19.61 15.39a1 1 0 0 1-1.68-.474 2.5 2.5 0 1 0-3.014 3.015 1 1 0 0 1 .474 1.68l-1.683 1.682a2.414 2.414 0 0 1-3.414 0L8.61 19.61a1 1 0 0 0-1.68.474 2.5 2.5 0 1 1-3.014-3.015 1 1 0 0 0 .474-1.68l-1.683-1.682a2.414 2.414 0 0 1 0-3.414L4.39 8.61a1 1 0 0 1 1.68.474 2.5 2.5 0 1 0 3.014-3.015 1 1 0 0 1-.474-1.68l1.683-1.682a2.414 2.414 0 0 1 3.414 0z\" />","file-text":"<path d=\"M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z\" /><path d=\"M14 2v5a1 1 0 0 0 1 1h5\" /><path d=\"M10 9H8\" /><path d=\"M16 13H8\" /><path d=\"M16 17H8\" />","inbox":"<polyline points=\"22 12 16 12 14 15 10 15 8 12 2 12\" /><path d=\"M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z\" />","download":"<path d=\"M12 15V3\" /><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /><path d=\"m7 10 5 5 5-5\" />","map-pin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /><circle cx=\"12\" cy=\"10\" r=\"3\" />","pencil":"<path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" /><path d=\"m15 5 4 4\" />","camera":"<path d=\"M13.997 4a2 2 0 0 1 1.76 1.05l.486.9A2 2 0 0 0 18.003 7H20a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h1.997a2 2 0 0 0 1.759-1.048l.489-.904A2 2 0 0 1 10.004 4z\" /><circle cx=\"12\" cy=\"13\" r=\"3\" />","link":"<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /><path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />","search":"<path d=\"m21 21-4.34-4.34\" /><circle cx=\"11\" cy=\"11\" r=\"8\" />","circle-x":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"m15 9-6 6\" /><path d=\"m9 9 6 6\" />","folder":"<path d=\"M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z\" />","ban":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M4.929 4.929 19.07 19.071\" />","chart-column":"<path d=\"M3 3v16a2 2 0 0 0 2 2h16\" /><path d=\"M18 17V9\" /><path d=\"M13 17V5\" /><path d=\"M8 17v-3\" />","key-round":"<path d=\"M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z\" /><circle cx=\"16.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","arrow-down":"<path d=\"M12 5v14\" /><path d=\"m19 12-7 7-7-7\" />","arrow-up":"<path d=\"m5 12 7-7 7 7\" /><path d=\"M12 19V5\" />","list-filter":"<path d=\"M2 5h20\" /><path d=\"M6 12h12\" /><path d=\"M9 19h6\" />","x":"<path d=\"M18 6 6 18\" /><path d=\"m6 6 12 12\" />","house":"<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /><path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />","arrow-up-down":"<path d=\"m21 16-4 4-4-4\" /><path d=\"M17 20V4\" /><path d=\"m3 8 4-4 4 4\" /><path d=\"M7 4v16\" />","ellipsis":"<circle cx=\"12\" cy=\"12\" r=\"1\" /><circle cx=\"19\" cy=\"12\" r=\"1\" /><circle cx=\"5\" cy=\"12\" r=\"1\" />","users":"<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /><circle cx=\"9\" cy=\"7\" r=\"4\" />","user-round":"<circle cx=\"12\" cy=\"8\" r=\"5\" /><path d=\"M20 21a8 8 0 0 0-16 0\" />","settings":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /><circle cx=\"12\" cy=\"12\" r=\"3\" />","smartphone":"<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /><path d=\"M12 18h.01\" />","tag":"<path d=\"M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z\" /><circle cx=\"7.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\" />","wrench":"<path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.106-3.105c.32-.322.863-.22.983.218a6 6 0 0 1-8.259 7.057l-7.91 7.91a1 1 0 0 1-2.999-3l7.91-7.91a6 6 0 0 1 7.057-8.259c.438.12.54.662.219.984z\" />","mail":"<path d=\"m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7\" /><rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" />","qr-code":"<rect width=\"5\" height=\"5\" x=\"3\" y=\"3\" rx=\"1\" /><rect width=\"5\" height=\"5\" x=\"16\" y=\"3\" rx=\"1\" /><rect width=\"5\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\" /><path d=\"M21 16h-3a2 2 0 0 0-2 2v3\" /><path d=\"M21 21v.01\" /><path d=\"M12 7v3a2 2 0 0 1-2 2H7\" /><path d=\"M3 12h.01\" /><path d=\"M12 3h.01\" /><path d=\"M12 16v.01\" /><path d=\"M16 12h1\" /><path d=\"M21 12v.01\" /><path d=\"M12 21v-1\" />","globe":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20\" /><path d=\"M2 12h20\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /><circle cx=\"9\" cy=\"9\" r=\"2\" /><path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","wifi-off":"<path d=\"M12 20h.01\" /><path d=\"M8.5 16.429a5 5 0 0 1 7 0\" /><path d=\"M5 12.859a10 10 0 0 1 5.17-2.69\" /><path d=\"M19 12.859a10 10 0 0 0-2.007-1.523\" /><path d=\"M2 8.82a15 15 0 0 1 4.177-2.643\" /><path d=\"M22 8.82a15 15 0 0 0-11.288-3.764\" /><path d=\"m2 2 20 20\" />","undo-2":"<path d=\"M9 14 4 9l5-5\" /><path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />","folder-open":"<path d=\"m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2\" />","user":"<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" /><circle cx=\"12\" cy=\"7\" r=\"4\" />","list":"<path d=\"M3 5h.01\" /><path d=\"M3 12h.01\" /><path d=\"M3 19h.01\" /><path d=\"M8 5h13\" /><path d=\"M8 12h13\" /><path d=\"M8 19h13\" />","layout-grid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /><rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\" /><rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\" /><rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" />","share-2":"<circle cx=\"18\" cy=\"5\" r=\"3\" /><circle cx=\"6\" cy=\"12\" r=\"3\" /><circle cx=\"18\" cy=\"19\" r=\"3\" /><line x1=\"8.59\" x2=\"15.42\" y1=\"13.51\" y2=\"17.49\" /><line x1=\"15.41\" x2=\"8.59\" y1=\"6.51\" y2=\"10.49\" />","copy":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /><path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","plus":"<path d=\"M5 12h14\" /><path d=\"M12 5v14\" />","chevron-right":"<path d=\"m9 18 6-6-6-6\" />","clock":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 6v6l4 2\" />","hash":"<line x1=\"4\" x2=\"20\" y1=\"9\" y2=\"9\" /><line x1=\"4\" x2=\"20\" y1=\"15\" y2=\"15\" /><line x1=\"10\" x2=\"8\" y1=\"3\" y2=\"21\" /><line x1=\"16\" x2=\"14\" y1=\"3\" y2=\"21\" />","circle-alert":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><line x1=\"12\" x2=\"12\" y1=\"8\" y2=\"12\" /><line x1=\"12\" x2=\"12.01\" y1=\"16\" y2=\"16\" />","info":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"M12 16v-4\" /><path d=\"M12 8h.01\" />","refresh-cw":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /><path d=\"M21 3v5h-5\" /><path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /><path d=\"M8 16H3v5\" />","circle-check":"<circle cx=\"12\" cy=\"12\" r=\"10\" /><path d=\"m16 9-5.5 5.5L8 12\" />","upload":"<path d=\"M12 3v12\" /><path d=\"m17 8-5-5-5 5\" /><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" />"};
+ICONS.cpu = '<rect width="16" height="16" x="4" y="4" rx="2" /><rect width="6" height="6" x="9" y="9" /><path d="M15 2v2" /><path d="M15 20v2" /><path d="M2 15h2" /><path d="M2 9h2" /><path d="M20 15h2" /><path d="M20 9h2" /><path d="M9 2v2" /><path d="M9 20v2" />';
 function ic(n) {
   if (!ICONS[n]) { console.warn('[icon] missing', n); return ''; }
   return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[n] + '</svg>';
@@ -2775,7 +2862,9 @@ function switchTab(tab) {
 // (Items list / Locations list / a specific location's item list) so
 // switching tabs away and back never silently resets the mode.
 function renderStockView() {
-  if (stockMode === 'products') {
+  if (stockMode === 'machines') {
+    renderMachineList();
+  } else if (stockMode === 'products') {
     if (_productView) openProductView(_productView);
     else renderProductList();
   } else if (stockMode === 'locations') {
@@ -4585,6 +4674,7 @@ function setStockMode(mode) {
     renderLocationList();
     syncLocations().then(ch => { if (ch && stockMode === 'locations' && !_locationView) renderLocationList(); });
   }
+  else if (mode === 'machines') machEnter();
   else {
     renderProductList();
     syncProducts().then(ch => { if (ch && stockMode === 'products') renderStockView(); });
@@ -4603,6 +4693,9 @@ function updateLocPrintAllBtn() {
   if (np) np.style.display = (stockMode === 'products' && !_productView && isAdmin()) ? '' : 'none';
   const bb = document.getElementById('btnBulk');
   if (bb) bb.style.display = ((stockMode === 'items' || (stockMode === 'products' && !_productView)) && isAdmin()) ? '' : 'none';
+  const nm = document.getElementById('btnNewMachine'), mb = document.getElementById('btnMachBulk');
+  if (nm) nm.style.display = stockMode === 'machines' ? '' : 'none';
+  if (mb) mb.style.display = (stockMode === 'machines' && isAdmin()) ? '' : 'none';
   const pv = document.getElementById('btnProdView'), pe = document.getElementById('btnProdExport');
   if (pv) { pv.style.display = stockMode === 'products' ? '' : 'none'; pv.innerHTML = prodViewMode === 'grid' ? (ic('list') + ' List') : (ic('layout-grid') + ' Grid'); }
   if (pe) pe.style.display = (stockMode === 'products' && isAdmin()) ? '' : 'none';
@@ -4691,7 +4784,7 @@ function backToLocationList() {
 // Sets pill/row visibility without re-triggering a render (used when
 // openLocationView switches modes on our behalf, e.g. from a QR scan).
 function setStockModeUIOnly() {
-  [['modeItems','items'],['modeLocations','locations'],['modeProducts','products']].forEach(([id, m]) => {
+  [['modeItems','items'],['modeLocations','locations'],['modeProducts','products'],['modeMachines','machines']].forEach(([id, m]) => {
     const b = document.getElementById(id);
     if (b) b.className = 'type-btn' + (stockMode === m ? ' in-on' : '');
   });
@@ -4699,6 +4792,7 @@ function setStockModeUIOnly() {
   show('itemSearchWrap', stockMode === 'items');
   show('locSearchWrap', stockMode === 'locations');
   show('prodSearchWrap', stockMode === 'products');
+  show('machSearchWrap', stockMode === 'machines');
   show('invFilterRow', stockMode === 'items');
   ['btnAddItem'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = stockMode === 'items' ? '' : 'none'; });
   updateLocPrintAllBtn();
@@ -7128,6 +7222,263 @@ async function importLogBulk() {
   logAct(`Bulk imported log: ${r.added} entr${r.added === 1 ? 'y' : 'ies'} (no stock change)`); save();
   showBulkResult(`${ic('file-text')} <strong>${r.added} log entr${r.added === 1 ? 'y' : 'ies'}</strong> added` + (r.duplicates ? ` · ${r.duplicates} duplicate${r.duplicates !== 1 ? 's' : ''} skipped` : ''), r.skipped.filter(s => !/^duplicate/.test(s.reason)), '');
   setTimeout(() => syncFromServer(true), 500);
+}
+
+// ═══════════ MACHINES (Batch 1) ═══════════
+// Separate from Stock, Products and the Log. Condition is never typed: a machine is Bad while a part is out of it.
+const M_ST = { NEW: 'New', NON_TESTED: 'Non-tested', TESTING: 'Testing', TESTED: 'Tested', RCA: 'RCA' };
+const M_ST_CLS = { NEW: '', NON_TESTED: 'bg-gray', TESTING: 'bg-warn', TESTED: 'bg-green', RCA: 'bg-red' };
+const M_PU = { DEMO: 'Demo', PARTICULAR: 'Particular testing', FEATURE: 'Feature testing' };
+const M_PARTS = ['Tank', 'Solenoid valve', 'Pump'];
+let _mach = [], _machGid = null, _machLoading = false, _mFilter = 'ALL', _machViewId = null, _machEditId = null, _mfParts = [], _mfCond = 'GOOD', _mbData = [];
+
+const machWho = () => S.user?.name || S.user?.email || '';
+const getMach = id => _mach.find(m => m.id === id);
+const machBad = m => (m.openParts || []).length > 0;
+const machFmt = d => { if (!d) return ''; const t = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d); return isNaN(t) ? '' : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
+
+async function syncMachines() {
+  const g = gid(); if (!g) return false;
+  if (_machGid !== g) { _mach = []; _machGid = g; }
+  _machLoading = true;
+  try {
+    const r = await fetch(`${RAILWAY_URL}/api/machines?groupId=${encodeURIComponent(g)}`);
+    if (!r.ok) throw new Error('server ' + r.status);
+    const rows = await r.json();
+    if (gid() !== g) return false;
+    _mach = rows; _machLoading = false; return true;
+  } catch (e) { _machLoading = false; toast('Could not load machines: ' + e.message, 'err'); return false; }
+}
+function machEnter() {   // called when the Machines pill is opened
+  if (_machGid !== gid()) { _mach = []; _machGid = gid(); }
+  renderMachineList();
+  syncMachines().then(ok => { if (ok && stockMode === 'machines') { renderMachineList(); if (document.getElementById('machViewSheet').classList.contains('open')) renderMachView(); } });
+}
+
+// One badge row: Status · Purpose · Condition
+function mBadgesHTML(m) {
+  const st = `<span class="badge ${M_ST_CLS[m.status] || 'bg-gray'}"${m.status === 'NEW' ? ' style="background:#e8f0fe;color:#1a56c4"' : ''}>${M_ST[m.status] || _esc(m.status)}</span>`;
+  const pu = m.purpose ? `<span class="badge bg-gray">${M_PU[m.purpose]}</span>` : '';
+  const cond = machBad(m) ? `<span class="badge bg-red">Bad: ${m.openParts.map(p => _esc(p.part)).join(', ')} missing</span>` : '<span class="badge bg-green">Good</span>';
+  return st + pu + cond;
+}
+
+function renderMachineList() {
+  const el = document.getElementById('invList'); if (!el) return;
+  const q = (document.getElementById('machSearch')?.value || '').trim().toLowerCase();
+  const all = _mach;
+  const cnt = k => k === 'ALL' ? all.length : k === 'BAD' ? all.filter(machBad).length : all.filter(m => m.status === k).length;
+  const list = all.filter(m => (_mFilter === 'ALL' || (_mFilter === 'BAD' ? machBad(m) : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes)));
+  const title = document.getElementById('invCountTitle');
+  if (title) title.textContent = `${list.length} Machine${list.length !== 1 ? 's' : ''}`;
+  updateLocPrintAllBtn();
+  const chips = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA'], ['BAD', 'Bad condition']]
+    .map(([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${l} (${cnt(k)})</button>`).join('');
+  const bar = `<div style="display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none">${chips}</div>`;
+  if (!list.length) {
+    const msg = (q || _mFilter !== 'ALL') ? 'No machines match.' : (_machLoading ? 'Loading machines…' : 'No machines yet.<br>Tap + Machine to add one' + (isAdmin() ? ', or Bulk to upload many.' : '.'));
+    el.innerHTML = bar + `<div class="empty"><div class="empty-icon">${ic('cpu')}</div><p>${msg}</p></div>`; return;
+  }
+  el.innerHTML = bar + list.map(m => `<div class="list-row" style="cursor:pointer;${machBad(m) ? 'border-left:4px solid var(--danger)' : ''}" onclick="openMachView('${m.id}')">
+    <div class="row-icon info">${ic('cpu')}</div>
+    <div class="row-body"><div class="row-title">${_esc(m.name)}</div>
+      <div class="row-sub">${m.serial ? _esc(m.serial) : 'No serial'} · ${_esc(m.qrId)}${m.location ? ' · ' + _esc(m.location) : ''}</div>
+      <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m)}</div></div>
+    <span style="color:var(--muted);font-size:20px">›</span></div>`).join('');
+}
+function setMFilter(k) { _mFilter = k; renderMachineList(); }
+
+// ── detail sheet ──
+function openMachView(id) {
+  if (!getMach(id)) return;
+  _machViewId = id; renderMachView();
+  if (!document.getElementById('machViewSheet').classList.contains('open')) openSheet('machViewSheet');
+  loadMachHistory(id);
+}
+function renderMachView() {
+  const m = getMach(_machViewId); if (!m) { closeSheet('machViewSheet'); return; }
+  document.getElementById('machViewTitle').textContent = m.name;
+  const row = (l, v) => v ? `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px"><span style="color:var(--muted)">${l}</span><span style="text-align:right;font-weight:600">${_esc(v)}</span></div>` : '';
+  const statusChips = Object.keys(M_ST).map(k => `<button type="button" class="exp-chip${m.status === k ? ' on' : ''}" onclick="machSetStatus('${k}')">${M_ST[k]}</button>`).join('');
+  const parts = (m.openParts || []).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)">
+      <div style="flex:1"><div style="font-weight:700;font-size:13px">${_esc(p.part)}</div><div style="font-size:11px;color:var(--muted)">${_esc(p.note || '')}${p.outTo ? ' · to ' + _esc(p.outTo) : ''} · ${machFmt(p.outAt)}</div></div>
+      <button class="btn btn-ghost btn-sm" onclick="machPartBack(${p.id})">Back in</button></div>`).join('');
+  document.getElementById('machViewBody').innerHTML = `
+    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${mBadgesHTML(m)}</div>
+    ${row('Serial / NVM', m.serial || 'None')}${row('LabStock ID', m.qrId)}${row('Location', m.location)}${row('Request ID', m.requestId)}
+    ${row('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : ''))}${row('Tested on', machFmt(m.testedOn))}${row('Notes', m.notes)}
+    <div class="form-label" style="margin-top:14px">Status</div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">${statusChips}</div>
+    <div class="form-label" style="margin-top:14px">Parts out of this machine</div>
+    ${parts || '<div style="font-size:12px;color:var(--muted);padding:4px 0">None. The machine is complete.</div>'}
+    <div style="display:flex;gap:8px;margin-top:8px"><input class="form-input" id="machPartIn" list="machPartList" placeholder="Part taken out, e.g. Pump" maxlength="60" style="flex:1" autocomplete="off">
+      <datalist id="machPartList">${M_PARTS.map(p => `<option value="${p}">`).join('')}</datalist>
+      <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark out</button></div>
+    <div class="form-label" style="margin-top:14px">History</div><div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>`;
+  document.getElementById('machViewFoot').innerHTML = (isAdmin() ? `<button class="btn btn-ghost btn-full" onclick="openMachSheet('${m.id}')"><i data-ic="pencil"></i> Edit details</button><button class="btn btn-danger btn-full" onclick="deleteMach('${m.id}')"><i data-ic="trash-2"></i> Delete</button>` : '') + `<button class="btn btn-ghost btn-full" onclick="closeSheet('machViewSheet')">Close</button>`;
+  hydrateIcons(document.getElementById('machViewFoot'));
+}
+async function loadMachHistory(id) {
+  try {
+    const rows = await pApi('GET', `/api/machines/${encodeURIComponent(id)}/history?groupId=${encodeURIComponent(gid())}`);
+    if (_machViewId !== id) return;
+    const txt = h => h.kind === 'STATUS' ? `Status ${M_ST[h.from] || h.from} → ${M_ST[h.to] || h.to}` : h.kind === 'CREATED' ? (h.note || 'Inward') : h.kind === 'PART_OUT' ? `Part out: ${h.to}` : h.kind === 'PART_BACK' ? `Part back: ${h.from}` : h.kind === 'PURPOSE' ? `Purpose ${M_PU[h.from] || 'none'} → ${M_PU[h.to] || 'none'}` : (h.note || h.kind);
+    const el = document.getElementById('machHistory'); if (!el) return;
+    el.innerHTML = rows.length ? rows.map(h => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div style="color:var(--text);font-weight:600">${_esc(txt(h))}</div><div>${_esc(h.by || '')} · ${machFmt(h.at)}</div></div>`).join('') : 'No history yet.';
+  } catch (e) { const el = document.getElementById('machHistory'); if (el) el.textContent = 'Could not load history'; }
+}
+async function machSetStatus(to) {
+  const m = getMach(_machViewId); if (!m || m.status === to) return;
+  try {
+    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/status`, { groupId: gid(), status: to, person: machWho() });
+    logAct(`Machine ${m.name}: ${M_ST[m.status]} → ${M_ST[to]}`);
+    m.status = to; m.testedOn = to === 'TESTED' ? (r.testedOn || '') : ''; save();
+    renderMachView(); renderMachineList(); loadMachHistory(m.id);
+  } catch (e) { toast(e.message, 'err'); syncMachines().then(() => { renderMachView(); renderMachineList(); }); }
+}
+async function machPartBack(pid) {
+  const m = getMach(_machViewId); if (!m) return;
+  try {
+    await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/part-back`, { groupId: gid(), partId: pid, person: machWho() });
+    m.openParts = m.openParts.filter(p => p.id !== pid);
+    renderMachView(); renderMachineList(); loadMachHistory(m.id);
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function machPartOut() {
+  const m = getMach(_machViewId), inp = document.getElementById('machPartIn'); if (!m || !inp) return;
+  const part = inp.value.trim(); if (!part) { toast('Enter the part name', 'err'); return; }
+  try {
+    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/part-out`, { groupId: gid(), part, person: machWho() });
+    m.openParts.push(r.part); logAct(`Machine ${m.name}: part out ${part}`);
+    renderMachView(); renderMachineList(); loadMachHistory(m.id);
+  } catch (e) { toast(e.message, 'err'); }
+}
+async function deleteMach(id) {
+  const m = getMach(id); if (!m || !isAdmin()) return;
+  if (!confirm(`Delete machine "${m.name}"?\n\nIts parts list and history are deleted too. This cannot be undone.`)) return;
+  try {
+    await pApi('DELETE', `/api/machines/${encodeURIComponent(id)}?groupId=${encodeURIComponent(gid())}&adminEmail=${encodeURIComponent(S.user?.email || '')}`);
+    _mach = _mach.filter(x => x.id !== id); logAct(`Machine deleted: ${m.name}`); save();
+    closeSheet('machViewSheet'); renderMachineList();
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+// ── add / edit sheet ──
+function mfSetCond(c) {
+  _mfCond = c;
+  document.getElementById('mfCondGood').className = 'type-btn' + (c === 'GOOD' ? ' in-on' : '');
+  document.getElementById('mfCondBad').className = 'type-btn' + (c === 'BAD' ? ' in-on' : '');
+  document.getElementById('mfPartsBox').style.display = c === 'BAD' ? '' : 'none';
+}
+function mfToggleCondChip(p) { const i = _mfParts.indexOf(p); if (i >= 0) _mfParts.splice(i, 1); else _mfParts.push(p); mfRenderChips(); }
+function mfRenderChips() {
+  document.getElementById('mfPartChips').innerHTML = M_PARTS.map(p => `<button type="button" class="exp-chip${_mfParts.includes(p) ? ' on' : ''}" onclick="mfToggleCondChip('${p}')">${p}</button>`).join('');
+}
+function openMachSheet(id) {
+  if (id && !isAdmin()) return;
+  _machEditId = id || null; _mfParts = [];
+  const m = id ? getMach(id) : null;
+  document.getElementById('machSheetTitle').textContent = m ? 'Edit machine' : 'Machine inward';
+  document.getElementById('mfName').value = m ? m.name : '';
+  document.getElementById('mfSerial').value = m ? m.serial : '';
+  document.getElementById('mfStatus').value = 'NON_TESTED';
+  document.getElementById('mfPurpose').value = m ? m.purpose : '';
+  document.getElementById('mfLoc').value = m ? m.location : '';
+  document.getElementById('mfReq').value = m ? m.requestId : '';
+  document.getElementById('mfNotes').value = m ? m.notes : '';
+  document.getElementById('mfPartOther').value = '';
+  document.getElementById('mfStatusBox').style.display = m ? 'none' : '';
+  document.getElementById('mfCondBox').style.display = m ? 'none' : '';
+  const locs = [...new Set([...getItems().map(i => i.location), ..._mach.map(x => x.location)].map(x => String(x || '').trim()).filter(Boolean))].sort();
+  document.getElementById('mfLocList').innerHTML = locs.map(l => `<option value="${_esc(l)}">`).join('');
+  mfSetCond('GOOD'); mfRenderChips();
+  openSheet('machSheet');
+}
+async function saveMach() {
+  const name = document.getElementById('mfName').value.trim();
+  if (!name) { toast('Enter the machine name', 'err'); return; }
+  const f = { name, serial: document.getElementById('mfSerial').value.trim(), purpose: document.getElementById('mfPurpose').value,
+    location: document.getElementById('mfLoc').value.trim(), requestId: document.getElementById('mfReq').value.trim(), notes: document.getElementById('mfNotes').value.trim() };
+  const btn = document.getElementById('mfSave'); btn.disabled = true; btn.textContent = 'Saving…';
+  try {
+    if (!_machEditId) {
+      const extra = document.getElementById('mfPartOther').value.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+      const parts = _mfCond === 'BAD' ? [..._mfParts, ...extra] : [];
+      if (_mfCond === 'BAD' && !parts.length) { toast('Pick or type at least one missing part, or choose Good', 'err'); btn.disabled = false; btn.textContent = 'Save'; return; }
+      const r = await pApi('POST', '/api/machines', { ...f, groupId: gid(), status: document.getElementById('mfStatus').value, parts, person: machWho() });
+      _mach.unshift(r.machine); logAct(`Machine inward: ${name}`); save();
+      closeSheet('machSheet'); renderMachineList(); openMachView(r.machine.id);
+    } else {
+      await pApi('PUT', '/api/machines/' + encodeURIComponent(_machEditId), { ...f, groupId: gid(), adminEmail: S.user?.email, person: machWho() });
+      Object.assign(getMach(_machEditId), f); save();
+      closeSheet('machSheet'); renderMachineList(); renderMachView(); loadMachHistory(_machEditId);
+    }
+  } catch (e) { toast('Could not save: ' + e.message, 'err'); }
+  btn.disabled = false; btn.textContent = 'Save';
+}
+
+// ── bulk upload ──
+function machBulkTemplate() {
+  const csv = '\uFEFFMachine name,Serial/NVM,Status,Purpose,Location,Request ID,Missing parts,Notes\n' +
+    'RO Model X,NVM12345,Tested,Feature testing,Test bench 2,,,\n' +
+    'RO Model Y,,New,Demo,Shelf A,,"Tank, Pump",Assembled demo unit\n';
+  dlFile('labstock_machines_template.csv', 'text/csv', csv); toast('Template downloaded!', 'ok');
+}
+function openMachBulk() {
+  if (!isAdmin()) { toast('Admin only', 'err'); return; }
+  _mbData = []; document.getElementById('mbFile').value = '';
+  document.getElementById('mbPreview').style.display = 'none'; document.getElementById('mbImport').style.display = 'none';
+  openSheet('machBulkSheet');
+}
+const MB_ST = { new: 'NEW', nontested: 'NON_TESTED', nottested: 'NON_TESTED', untested: 'NON_TESTED', testing: 'TESTING', tested: 'TESTED', rca: 'RCA' };
+const MB_PU = { demo: 'DEMO', particular: 'PARTICULAR', particulartesting: 'PARTICULAR', feature: 'FEATURE', featuretesting: 'FEATURE' };
+const MB_COL = { name: ['machinename', 'name', 'model', 'machine', 'machinemodel'], serial: ['serialnvm', 'serial', 'nvm', 'nvmnumber', 'serialnumber', 'serialno'], status: ['status'], purpose: ['purpose'],
+  location: ['location'], requestId: ['requestid', 'request'], parts: ['missingparts', 'parts', 'missing'], notes: ['notes', 'remarks', 'note'] };
+async function machBulkPick(ev) {
+  const file = ev.target.files[0]; if (!file) return;
+  const prev = document.getElementById('mbPreview'); prev.style.display = 'block'; prev.innerHTML = '<div class="sheet-loading">Reading file…</div>';
+  _mbData = []; document.getElementById('mbImport').style.display = 'none';
+  try {
+    const rows = await readTable(file);
+    if (rows.length < 2) { prev.innerHTML = '<div class="info-box" style="font-size:12px">The file is empty (needs a header row and data).</div>'; return; }
+    const hd = rows[0].map(nk), ix = {};
+    Object.keys(MB_COL).forEach(k => { ix[k] = hd.findIndex(h => MB_COL[k].includes(h)); });
+    if (ix.name < 0) { prev.innerHTML = '<div class="info-box" style="font-size:12px">Column "Machine name" not found. Download the template to see the headers.</div>'; return; }
+    const get = (r, k) => ix[k] < 0 ? '' : String(r[ix[k]] ?? '').trim();
+    const errors = []; let noSerial = 0;
+    rows.slice(1).forEach((r, i) => {
+      if (r.every(c => c === '')) return;
+      const n = i + 2, name = get(r, 'name'); if (!name) { errors.push({ row: n, reason: 'machine name is empty' }); return; }
+      const st = get(r, 'status'), pu = get(r, 'purpose');
+      const status = st ? MB_ST[nk(st)] : 'NON_TESTED', purpose = pu ? MB_PU[nk(pu)] : '';
+      if (!status) { errors.push({ row: n, reason: `unknown status "${st}"` }); return; }
+      if (pu && !purpose) { errors.push({ row: n, reason: `unknown purpose "${pu}"` }); return; }
+      const serial = get(r, 'serial'); if (!serial) noSerial++;
+      _mbData.push({ n, name, serial, status, purpose, location: get(r, 'location'), requestId: get(r, 'requestId'), parts: get(r, 'parts').split(/[,;|]/).map(s => s.trim()).filter(Boolean), notes: get(r, 'notes') });
+    });
+    if (_mbData.length > 500) { prev.innerHTML = `<div class="info-box" style="font-size:12px">Too many rows (${_mbData.length}). Split the file into parts of 500 or fewer.</div>`; _mbData = []; return; }
+    const have = new Set(_mach.map(m => m.serial.toLowerCase()).filter(Boolean)), seen = new Set(); let dup = 0;
+    _mbData.forEach(x => { const k = x.serial.toLowerCase(); if (k && (have.has(k) || seen.has(k))) dup++; if (k) seen.add(k); });
+    prev.innerHTML = `<div class="info-box" style="font-size:12px"><b>${_mbData.length}</b> machine${_mbData.length !== 1 ? 's' : ''} ready to import` +
+      (dup ? `<br>${ic('triangle-alert')} ${dup} duplicate serial${dup !== 1 ? 's' : ''} will be skipped` : '') +
+      (noSerial ? `<br>${ic('triangle-alert')} ${noSerial} without a serial/NVM: each is added as its own machine` : '') +
+      (errors.length ? `<br>${ic('circle-x')} ${errors.length} row${errors.length !== 1 ? 's' : ''} have errors and will be skipped:<br>` + errors.slice(0, 8).map(e => `row ${e.row}: ${_esc(e.reason)}`).join('<br>') + (errors.length > 8 ? `<br>…and ${errors.length - 8} more` : '') : '') + '</div>';
+    document.getElementById('mbImport').style.display = _mbData.length ? '' : 'none';
+    document.getElementById('mbImport').innerHTML = `${ic('check')} Import ${_mbData.length} machine${_mbData.length !== 1 ? 's' : ''}`;
+  } catch (e) { console.error('machine bulk', e); prev.style.display = 'none'; toast('Could not read file: ' + e.message, 'err'); }
+}
+async function machBulkImport() {
+  if (!_mbData.length) return;
+  const btn = document.getElementById('mbImport'); btn.disabled = true; btn.textContent = 'Importing…';
+  try {
+    const r = await pApi('POST', '/api/machines/bulk', { groupId: gid(), adminEmail: S.user?.email, person: machWho(), rows: _mbData });
+    logAct(`Bulk imported machines: ${r.added}`); save();
+    _mbData = []; document.getElementById('mbFile').value = ''; btn.style.display = 'none';
+    document.getElementById('mbPreview').innerHTML = `<div class="info-box" style="font-size:12px">${ic('cpu')} <b>${r.added} machine${r.added !== 1 ? 's' : ''}</b> added` +
+      (r.skipped.length ? `<br>${ic('triangle-alert')} ${r.skipped.length} skipped:<br>` + r.skipped.slice(0, 10).map(s => `row ${s.row}: ${_esc(s.reason)}`).join('<br>') : '') + '</div>';
+    await syncMachines(); if (stockMode === 'machines') renderMachineList();
+  } catch (e) { toast('Import failed: ' + e.message, 'err'); }
+  btn.disabled = false;
 }
 
 function resetData() {
