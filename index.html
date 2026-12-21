@@ -1930,13 +1930,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
         <input class="form-input" id="mfLoc" list="mfLocList" placeholder="e.g. Test bench 2" maxlength="120" autocomplete="off"><datalist id="mfLocList"></datalist></div>
       <div class="form-group"><label class="form-label">Request ID (RCA)</label>
         <input class="form-input" id="mfReq" maxlength="80" autocomplete="off"></div>
-      <div class="form-group" id="mfCondBox"><label class="form-label">Condition at inward</label>
+      <div class="form-group" id="mfCondBox"><label class="form-label">Condition</label>
         <div class="type-toggle">
-          <button type="button" class="type-btn in-on" id="mfCondGood" onclick="mfSetCond('GOOD')">Good</button>
-          <button type="button" class="type-btn" id="mfCondBad" onclick="mfSetCond('BAD')">Bad</button>
+          <button type="button" class="type-btn in-on" id="mfCondGood" onclick="mfSetCond('GOOD')">Good (assembled)</button>
+          <button type="button" class="type-btn" id="mfCondBad" onclick="mfSetCond('BAD')">Bad (disassembled)</button>
         </div>
-        <div id="mfPartsBox" style="display:none;margin-top:8px">
-          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Which parts are missing or taken out?</div>
+        <div id="mfPartsBox" style="margin-top:8px">
+          <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Missing components, if any. A machine with a missing component is Bad (disassembled).</div>
           <div id="mfPartChips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
           <input class="form-input" id="mfPartOther" placeholder="Other parts, separated by commas" maxlength="120" style="margin-top:8px" autocomplete="off">
         </div></div>
@@ -1964,7 +1964,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <button class="sheet-close" onclick="closeSheet('machBulkSheet')"><i data-ic="x"></i></button>
     </div>
     <div class="sheet-body">
-      <div class="info-box" style="font-size:12px;margin-bottom:4px">One row per machine. Only <b>Machine name</b> is required. Status: New, Non-tested, Testing, Tested, RCA. Purpose: any text, up to 60 characters. <b>Missing parts</b>: names separated by commas (empty = Good). A serial/NVM that already exists is skipped. Rows without a serial are always added, so do not upload the same file twice.</div>
+      <div class="info-box" style="font-size:12px;margin-bottom:4px">One row per machine. Only <b>Machine name</b> is required. Status: New, Non-tested, Testing, Tested, RCA. Purpose: any text, up to 60 characters. <b>Condition</b>: Good (assembled) or Bad (disassembled), empty = Good. <b>Missing components</b>: names separated by commas, empty if complete. A machine with a missing component is always Bad. A serial/NVM that already exists is skipped. Rows without a serial are always added, so do not upload the same file twice.</div>
       <button class="btn btn-ghost btn-full btn-sm" onclick="machBulkTemplate()" style="margin-bottom:4px"><i data-ic="download"></i> Download Template CSV</button>
       <div class="form-group"><label class="form-label">Upload File (.csv or .xlsx)</label>
         <input type="file" class="form-input" id="mbFile" accept=".csv,.xlsx,.xls" onchange="machBulkPick(event)" style="padding:10px"></div>
@@ -7316,7 +7316,7 @@ let _mach = [], _machGid = null, _machLoading = false, _mFilter = 'ALL', _machVi
 
 const machWho = () => S.user?.name || S.user?.email || '';
 const getMach = id => _mach.find(m => m.id === id) || _machArch.find(m => m.id === id);
-const machBad = m => (m.openParts || []).length > 0;
+const machBad = m => m.condition === 'BAD' || (m.openParts || []).length > 0;   // Bad = disassembled; a missing component also means Bad
 const machFmt = d => { if (!d) return ''; const t = new Date(String(d).length <= 10 ? d + 'T00:00:00' : d); return isNaN(t) ? '' : t.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); };
 
 async function syncMachines() {
@@ -7342,22 +7342,23 @@ function mBadgesHTML(m) {
   const st = `<span class="badge ${M_ST_CLS[m.status] || 'bg-gray'}"${m.status === 'NEW' ? ' style="background:#e8f0fe;color:#1a56c4"' : ''}>${M_ST[m.status] || _esc(m.status)}</span>`;
   const pu = m.purpose ? `<span class="badge bg-gray">${_esc(puText(m.purpose))}</span>` : '';
   if (m.archived) return st + pu + (m.outKind === 'SCRAPPED' ? '<span class="badge bg-red">Scrapped</span>' : `<span class="badge bg-gray">Sent to ${_esc(m.outTo)}</span>`);
-  const cond = machBad(m) ? `<span class="badge bg-red">Bad: ${m.openParts.map(p => _esc(p.part)).join(', ')} missing</span>` : '<span class="badge bg-green">Good</span>';
+  const cond = machBad(m) ? '<span class="badge bg-red">Bad (disassembled)</span>' : '<span class="badge bg-green">Good (assembled)</span>';
+  const miss = (m.openParts || []).length ? `<span class="badge bg-warn">Missing: ${m.openParts.map(p => _esc(p.part)).join(', ')}</span>` : '';
   const out = m.outKind === 'SENT_RETURNABLE' ? `<span class="badge bg-warn">Out: ${_esc(m.outTo)} · back by ${machFmt(m.returnBy)}</span>` : '';
-  return st + pu + out + cond;
+  return st + pu + out + cond + miss;
 }
 
 function renderMachineList() {
   const el = document.getElementById('invList'); if (!el) return;
   const q = (document.getElementById('machSearch')?.value || '').trim().toLowerCase();
   const all = _mFilter === 'ARCH' ? _machArch : _mach;
-  const cnt = k => k === 'ALL' ? _mach.length : k === 'BAD' ? _mach.filter(machBad).length : k === 'OUT' ? _mach.filter(m => m.outKind).length : _mach.filter(m => m.status === k).length;
-  const list = all.filter(m => (_mFilter === 'ALL' || _mFilter === 'ARCH' || (_mFilter === 'BAD' ? machBad(m) : _mFilter === 'OUT' ? !!m.outKind : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes)));
+  const cnt = k => k === 'ALL' ? _mach.length : k === 'BAD' ? _mach.filter(machBad).length : k === 'OUT' ? _mach.filter(m => m.outKind).length : k === 'INC' ? _mach.filter(m => (m.openParts || []).length).length : _mach.filter(m => m.status === k).length;
+  const list = all.filter(m => (_mFilter === 'ALL' || _mFilter === 'ARCH' || (_mFilter === 'BAD' ? machBad(m) : _mFilter === 'INC' ? (m.openParts || []).length > 0 : _mFilter === 'OUT' ? !!m.outKind : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes)));
   _machShown = list.map(m => m.id);
   const title = document.getElementById('invCountTitle');
   if (title) title.textContent = `${list.length} Machine${list.length !== 1 ? 's' : ''}`;
   updateLocPrintAllBtn();
-  const chips = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA'], ['OUT', 'Out'], ['BAD', 'Bad condition']].concat(isAdmin() ? [['ARCH', 'Archived']] : [])
+  const chips = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA'], ['OUT', 'Out'], ['BAD', 'Disassembled'], ['INC', 'Incomplete']].concat(isAdmin() ? [['ARCH', 'Archived']] : [])
     .map(([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`).join('') + '<button type="button" class="exp-chip" style="border-style:dashed" onclick="printMachLabels()">Print labels</button>' + (isAdmin() ? '<button type="button" class="exp-chip" style="border-style:dashed" onclick="openMachParts()">Edit parts list</button>' : '');
   const bar = `<div style="display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none">${chips}</div>`;
   if (!list.length) {
@@ -7392,8 +7393,9 @@ function renderMachView() {
   const statusBlock = live ? `<div class="form-label" style="margin-top:14px">Status</div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">${statusChips}</div>
     <input class="form-input" id="machTestedBy" placeholder="Tested by (saved with Testing / Tested)" value="${_esc(m.testedBy || machWho())}" maxlength="80" style="margin-top:8px" autocomplete="off">` : '';
-  const partsBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Parts out of this machine</div>
-    ${parts || '<div style="font-size:12px;color:var(--muted);padding:4px 0">None. The machine is complete.</div>'}
+  const condBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Condition</div><div class="type-toggle"><button type="button" class="type-btn${machBad(m) ? '' : ' in-on'}" onclick="machSetCondition('GOOD')">Good (assembled)</button><button type="button" class="type-btn${machBad(m) ? ' in-on' : ''}" onclick="machSetCondition('BAD')">Bad (disassembled)</button></div>`;
+  const partsBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Missing components</div>
+    ${parts || '<div style="font-size:12px;color:var(--muted);padding:4px 0">None. All components are present.</div>'}
     <div style="display:flex;gap:8px;margin-top:8px"><input class="form-input" id="machPartIn" list="machPartList" placeholder="Part, e.g. Pump" maxlength="60" style="flex:1" autocomplete="off">
       <datalist id="machPartList">${names.map(p => `<option value="${_esc(p)}">`).join('')}</datalist>
       <input class="form-input" id="machPartTo" placeholder="Taken to (optional)" maxlength="80" style="flex:1" autocomplete="off">
@@ -7414,7 +7416,7 @@ function renderMachView() {
     ${photoBlock}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${mBadgesHTML(m)}</div>
     ${row('Serial / NVM', m.serial || 'None')}${row('LabStock ID', m.qrId)}${row('Location', m.location)}${row('Request ID', m.requestId)}
     ${row('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : ''))}${row('Tested on', machFmt(m.testedOn))}${row('Tested by', m.status === 'TESTED' || m.status === 'TESTING' ? m.testedBy : '')}${row('Dispose by', machFmt(m.dueDate))}${outRows}${row('Notes', m.notes)}
-    ${purposeBlock}${statusBlock}${partsBlock}${actions}
+    ${purposeBlock}${statusBlock}${condBlock}${partsBlock}${actions}
     <div style="margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="printMachLabels(['${m.id}'])">${ic('printer')} Print QR label</button></div>
     <div class="form-label" style="margin-top:14px">History</div><div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>`;
   document.getElementById('machViewFoot').innerHTML = (adm ? `<button class="btn btn-ghost btn-full" onclick="openMachSheet('${m.id}')"><i data-ic="pencil"></i> Edit details</button><button class="btn btn-danger btn-full" onclick="deleteMach('${m.id}')"><i data-ic="trash-2"></i> Delete</button>` : '') + `<button class="btn btn-ghost btn-full" onclick="closeSheet('machViewSheet')">Close</button>`;
@@ -7424,7 +7426,7 @@ async function loadMachHistory(id) {
   try {
     const rows = await pApi('GET', `/api/machines/${encodeURIComponent(id)}/history?groupId=${encodeURIComponent(gid())}`);
     if (_machViewId !== id) return;
-    const txt = h => h.kind === 'STATUS' ? `Status ${M_ST[h.from] || h.from} → ${M_ST[h.to] || h.to}` : h.kind === 'CREATED' ? (h.note || 'Inward') : h.kind === 'PART_OUT' ? `Part out: ${h.to}` : h.kind === 'PART_BACK' ? `Part back: ${h.from}` : h.kind === 'SENT' ? `Sent to ${h.to}${h.note ? ' · ' + h.note : ''}` : h.kind === 'SCRAPPED' ? 'Scrapped' : h.kind === 'RETURNED' ? 'Came back from ' + h.from : h.kind === 'KEEP' ? 'Kept: ' + h.note : h.kind === 'RESTORED' ? 'Restored' : h.kind === 'PURPOSE' ? `Purpose ${puText(h.from) || 'none'} → ${puText(h.to) || 'none'}` : (h.note || h.kind);
+    const txt = h => h.kind === 'STATUS' ? `Status ${M_ST[h.from] || h.from} → ${M_ST[h.to] || h.to}` : h.kind === 'CREATED' ? (h.note || 'Inward') : h.kind === 'PART_OUT' ? `Part out: ${h.to}` : h.kind === 'PART_BACK' ? `Part back: ${h.from}` : h.kind === 'CONDITION' ? `Condition ${h.from === 'BAD' ? 'Bad (disassembled)' : 'Good (assembled)'} → ${h.to === 'BAD' ? 'Bad (disassembled)' : 'Good (assembled)'}` : h.kind === 'SENT' ? `Sent to ${h.to}${h.note ? ' · ' + h.note : ''}` : h.kind === 'SCRAPPED' ? 'Scrapped' : h.kind === 'RETURNED' ? 'Came back from ' + h.from : h.kind === 'KEEP' ? 'Kept: ' + h.note : h.kind === 'RESTORED' ? 'Restored' : h.kind === 'PURPOSE' ? `Purpose ${puText(h.from) || 'none'} → ${puText(h.to) || 'none'}` : (h.note || h.kind);
     const el = document.getElementById('machHistory'); if (!el) return;
     el.innerHTML = rows.length ? rows.map(h => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div style="color:var(--text);font-weight:600">${_esc(txt(h))}</div><div>${_esc(h.by || '')} · ${machFmt(h.at)}</div></div>`).join('') : 'No history yet.';
   } catch (e) { const el = document.getElementById('machHistory'); if (el) el.textContent = 'Could not load history'; }
@@ -7451,7 +7453,7 @@ async function machPartOut() {
   const part = inp.value.trim(); if (!part) { toast('Enter the part name', 'err'); return; }
   try {
     const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/part-out`, { groupId: gid(), part, outTo: (document.getElementById('machPartTo')?.value || '').trim(), person: machWho() });
-    m.openParts.push(r.part); logAct(`Machine ${m.name}: part out ${part}`); syncKeepOpen().then(ch => { if (ch) updateKeepBanner(); });
+    m.openParts.push(r.part); m.condition = 'BAD'; logAct(`Machine ${m.name}: part out ${part}`); syncKeepOpen().then(ch => { if (ch) updateKeepBanner(); });
     renderMachView(); renderMachineList(); loadMachHistory(m.id);
   } catch (e) { toast(e.message, 'err'); }
 }
@@ -7466,21 +7468,30 @@ async function deleteMach(id) {
 }
 
 // ── add / edit sheet ──
-function mfSetCond(c) {
+function mfApplyCond(c) {
   _mfCond = c;
   document.getElementById('mfCondGood').className = 'type-btn' + (c === 'GOOD' ? ' in-on' : '');
   document.getElementById('mfCondBad').className = 'type-btn' + (c === 'BAD' ? ' in-on' : '');
-  document.getElementById('mfPartsBox').style.display = c === 'BAD' ? '' : 'none';
 }
-function mfToggleCondChip(k) { const p = _mfNames[k], i = _mfParts.indexOf(p); if (i >= 0) _mfParts.splice(i, 1); else _mfParts.push(p); mfRenderChips(); }
+function mfSetCond(c) {
+  const hasMissing = _mfParts.length || document.getElementById('mfPartOther').value.trim();
+  if (c === 'GOOD' && hasMissing) {
+    if (!confirm('Good (assembled) means no component is missing. Clear the missing components?')) return;
+    _mfParts = []; document.getElementById('mfPartOther').value = ''; mfRenderChips();
+  }
+  mfApplyCond(c);
+}
+function mfToggleCondChip(k) { const p = _mfNames[k], i = _mfParts.indexOf(p); if (i >= 0) _mfParts.splice(i, 1); else { _mfParts.push(p); mfApplyCond('BAD'); } mfRenderChips(); }
 function mfRenderChips() {
-  _mfNames = machPartNames();
+  _mfNames = [...machPartNames()];
+  (_mfOpenNames || []).forEach(n => { if (!_mfNames.some(x => x.toLowerCase() === n.toLowerCase())) _mfNames.push(n); });
   document.getElementById('mfPartChips').innerHTML = _mfNames.map((p, k) => `<button type="button" class="exp-chip${_mfParts.includes(p) ? ' on' : ''}" onclick="mfToggleCondChip(${k})">${_esc(p)}</button>`).join('');
 }
 function openMachSheet(id) {
   if (id && !isAdmin()) return;
-  _machEditId = id || null; _mfParts = [];
+  _machEditId = id || null;
   const m = id ? getMach(id) : null;
+  _mfParts = m ? (m.openParts || []).map(p => p.part) : []; _mfOpenNames = [..._mfParts];
   document.getElementById('machSheetTitle').textContent = m ? 'Edit machine' : 'Machine inward';
   document.getElementById('mfName').value = m ? m.name : '';
   document.getElementById('mfSerial').value = m ? m.serial : '';
@@ -7492,12 +7503,12 @@ function openMachSheet(id) {
   document.getElementById('mfNotes').value = m ? m.notes : '';
   document.getElementById('mfPartOther').value = '';
   document.getElementById('mfStatusBox').style.display = m ? 'none' : '';
-  document.getElementById('mfCondBox').style.display = m ? 'none' : '';
+  document.getElementById('mfCondBox').style.display = '';
   document.getElementById('mfPhotoBox').style.display = m ? 'none' : '';
   _mfPhoto = undefined; mfRenderPhoto();
   const locs = [...new Set([...getItems().map(i => i.location), ..._mach.map(x => x.location)].map(x => String(x || '').trim()).filter(Boolean))].sort();
   document.getElementById('mfLocList').innerHTML = locs.map(l => `<option value="${_esc(l)}">`).join('');
-  mfSetCond('GOOD'); mfRenderChips();
+  mfApplyCond(m && machBad(m) ? 'BAD' : 'GOOD'); mfRenderChips();
   openSheet('machSheet');
 }
 async function saveMach() {
@@ -7505,19 +7516,18 @@ async function saveMach() {
   if (!name) { toast('Enter the machine name', 'err'); return; }
   const f = { name, serial: document.getElementById('mfSerial').value.trim(), purpose: document.getElementById('mfPurpose').value.trim(),
     location: document.getElementById('mfLoc').value.trim(), requestId: document.getElementById('mfReq').value.trim(), notes: document.getElementById('mfNotes').value.trim() };
+  const extra = document.getElementById('mfPartOther').value.split(/[,;]/).map(s => s.trim()).filter(Boolean);
+  const missing = [..._mfParts, ...extra], condition = (missing.length || _mfCond === 'BAD') ? 'BAD' : 'GOOD';   // missing component = disassembled
   const btn = document.getElementById('mfSave'); btn.disabled = true; btn.textContent = 'Saving…';
   try {
     if (!_machEditId) {
-      const extra = document.getElementById('mfPartOther').value.split(/[,;]/).map(s => s.trim()).filter(Boolean);
-      const parts = _mfCond === 'BAD' ? [..._mfParts, ...extra] : [];
-      if (_mfCond === 'BAD' && !parts.length) { toast('Pick or type at least one missing part, or choose Good', 'err'); btn.disabled = false; btn.textContent = 'Save'; return; }
-      const r = await pApi('POST', '/api/machines', { ...f, groupId: gid(), status: document.getElementById('mfStatus').value, parts, person: machWho(), photo: typeof _mfPhoto === 'string' ? _mfPhoto : undefined });
+      const r = await pApi('POST', '/api/machines', { ...f, groupId: gid(), status: document.getElementById('mfStatus').value, condition, parts: missing, person: machWho(), photo: typeof _mfPhoto === 'string' ? _mfPhoto : undefined });
       _mach.unshift(r.machine); logAct(`Machine inward: ${name}`); save();
       closeSheet('machSheet'); renderMachineList(); openMachView(r.machine.id);
     } else {
-      await pApi('PUT', '/api/machines/' + encodeURIComponent(_machEditId), { ...f, groupId: gid(), adminEmail: S.user?.email, person: machWho() });
-      Object.assign(getMach(_machEditId), f); save();
-      closeSheet('machSheet'); renderMachineList(); renderMachView(); loadMachHistory(_machEditId);
+      await pApi('PUT', '/api/machines/' + encodeURIComponent(_machEditId), { ...f, groupId: gid(), adminEmail: S.user?.email, person: machWho(), condition, missing });
+      logAct(`Machine edited: ${name}`); save();
+      closeSheet('machSheet'); await machRefreshAll();
     }
   } catch (e) { toast('Could not save: ' + e.message, 'err'); }
   btn.disabled = false; btn.textContent = 'Save';
@@ -7525,9 +7535,10 @@ async function saveMach() {
 
 // ── bulk upload ──
 function machBulkTemplate() {
-  const csv = '\uFEFFMachine name,Serial/NVM,Status,Purpose,Location,Request ID,Missing parts,Notes\n' +
-    'RO Model X,NVM12345,Tested,Feature testing,Test bench 2,,,\n' +
-    'RO Model Y,,New,Demo,Shelf A,,"Tank, Pump",Assembled demo unit\n';
+  const csv = '\uFEFFMachine name,Serial/NVM,Status,Purpose,Location,Request ID,Condition,Missing components,Notes\n' +
+    'RO Model X,NVM12345,Tested,Feature testing,Test bench 2,,Good,,\n' +
+    'RO Model Y,,Non-tested,Benchmarking,Shelf A,,Bad,"Tank, Pump",Disassembled\n' +
+    'RO Model Z,NVM67890,New,Demo,Shelf B,,Bad,,Disassembled with all components\n';
   dlFile('labstock_machines_template.csv', 'text/csv', csv); toast('Template downloaded!', 'ok');
 }
 function openMachBulk() {
@@ -7537,8 +7548,8 @@ function openMachBulk() {
   openSheet('machBulkSheet');
 }
 const MB_ST = { new: 'NEW', nontested: 'NON_TESTED', nottested: 'NON_TESTED', untested: 'NON_TESTED', testing: 'TESTING', tested: 'TESTED', rca: 'RCA' };
-const MB_COL = { name: ['machinename', 'name', 'model', 'machine', 'machinemodel'], serial: ['serialnvm', 'serial', 'nvm', 'nvmnumber', 'serialnumber', 'serialno'], status: ['status'], purpose: ['purpose'],
-  location: ['location'], requestId: ['requestid', 'request'], parts: ['missingparts', 'parts', 'missing'], notes: ['notes', 'remarks', 'note'] };
+const MB_COL = { name: ['machinename', 'name', 'model', 'machine', 'machinemodel'], serial: ['serialnvm', 'serial', 'nvm', 'nvmnumber', 'serialnumber', 'serialno'], status: ['status'], purpose: ['purpose'], condition: ['condition', 'conditiongoodbad', 'assembled'],
+  location: ['location'], requestId: ['requestid', 'request'], parts: ['missingcomponents', 'missingparts', 'components', 'parts', 'missing'], notes: ['notes', 'remarks', 'note'] };
 async function machBulkPick(ev) {
   const file = ev.target.files[0]; if (!file) return;
   const prev = document.getElementById('mbPreview'); prev.style.display = 'block'; prev.innerHTML = '<div class="sheet-loading">Reading file…</div>';
@@ -7557,8 +7568,12 @@ async function machBulkPick(ev) {
       const st = get(r, 'status'), pu = get(r, 'purpose');
       const status = st ? MB_ST[nk(st)] : 'NON_TESTED', purpose = pu.slice(0, 60);
       if (!status) { errors.push({ row: n, reason: `unknown status "${st}"` }); return; }
+      const cd = get(r, 'condition'), cond = cd ? ({ good: 'GOOD', assembled: 'GOOD', bad: 'BAD', disassembled: 'BAD' })[nk(cd)] : '';
+      if (cd && !cond) { errors.push({ row: n, reason: `condition "${cd}" must be Good or Bad` }); return; }
+      const partsB = get(r, 'parts').split(/[,;|]/).map(x => x.trim()).filter(Boolean);
+      if (cond === 'GOOD' && partsB.length) { errors.push({ row: n, reason: 'Good (assembled) cannot have missing components' }); return; }
       const serial = get(r, 'serial'); if (!serial) noSerial++;
-      _mbData.push({ n, name, serial, status, purpose, location: get(r, 'location'), requestId: get(r, 'requestId'), parts: get(r, 'parts').split(/[,;|]/).map(s => s.trim()).filter(Boolean), notes: get(r, 'notes') });
+      _mbData.push({ n, name, serial, status, purpose, location: get(r, 'location'), requestId: get(r, 'requestId'), parts: partsB, condition: cond, notes: get(r, 'notes') });
     });
     if (_mbData.length > 500) { prev.innerHTML = `<div class="info-box" style="font-size:12px">Too many rows (${_mbData.length}). Split the file into parts of 500 or fewer.</div>`; _mbData = []; return; }
     const have = new Set(_mach.map(m => m.serial.toLowerCase()).filter(Boolean)), seen = new Set(); let dup = 0;
@@ -7767,7 +7782,7 @@ async function keepExport(fmt) {
 }
 
 // ═══════════ MACHINES (Batch 3a): QR labels, photos, scan deep link ═══════════
-let _mfPhoto, _machShown = [], _qrMachine = null;
+let _mfPhoto, _machShown = [], _qrMachine = null, _mfOpenNames = [];
 const machPhotoUrl = m => `${RAILWAY_URL}/api/mach-photo/${encodeURIComponent(m.id)}?v=${m.photoV || 0}`;
 const machThumb = m => m.photoV > 0
   ? `<div class="row-icon info" style="overflow:hidden;padding:0"><img src="${machPhotoUrl(m)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('cpu')" style="width:100%;height:100%;object-fit:cover"></div>`
@@ -7835,6 +7850,16 @@ async function machSavePurpose() {
     const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/purpose`, { groupId: gid(), purpose, person: machWho() });
     m.purpose = r.purpose; logAct(`Machine ${m.name}: purpose → ${r.purpose || 'none'}`); save();
     renderMachView(); renderMachineList(); loadMachHistory(m.id); toast('Purpose saved', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
+}
+
+async function machSetCondition(c) {
+  const m = getMach(_machViewId); if (!m) return;
+  if ((c === 'BAD') === machBad(m)) return;
+  try {
+    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/condition`, { groupId: gid(), condition: c, person: machWho() });
+    m.condition = r.condition; logAct(`Machine ${m.name}: condition → ${c === 'BAD' ? 'Bad (disassembled)' : 'Good (assembled)'}`); save();
+    renderMachView(); renderMachineList(); loadMachHistory(m.id);
   } catch (e) { toast(e.message, 'err'); }
 }
 
