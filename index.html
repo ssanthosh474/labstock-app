@@ -1944,6 +1944,12 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
         </div></div>
       <div class="form-group"><label class="form-label">Notes</label>
         <input class="form-input" id="mfNotes" maxlength="300" autocomplete="off"></div>
+      <div class="form-group" id="mfPhotoBox"><label class="form-label">Photo (optional)</label>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div id="mfPhotoPreview" style="width:72px;height:72px;border-radius:10px;background:var(--surface2);overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0"></div>
+          <label class="btn btn-ghost btn-sm" style="cursor:pointer">Take / choose<input type="file" accept="image/*" style="display:none" onchange="mfPickPhoto(event)"></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="mfPhotoClear" onclick="mfClearPhoto()" style="display:none">Remove</button>
+        </div></div>
     </div>
     <div class="sheet-footer">
       <button class="btn btn-primary btn-full" id="mfSave" onclick="saveMach()">Save</button>
@@ -7342,18 +7348,19 @@ function renderMachineList() {
   const all = _mFilter === 'ARCH' ? _machArch : _mach;
   const cnt = k => k === 'ALL' ? _mach.length : k === 'BAD' ? _mach.filter(machBad).length : k === 'OUT' ? _mach.filter(m => m.outKind).length : _mach.filter(m => m.status === k).length;
   const list = all.filter(m => (_mFilter === 'ALL' || _mFilter === 'ARCH' || (_mFilter === 'BAD' ? machBad(m) : _mFilter === 'OUT' ? !!m.outKind : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes)));
+  _machShown = list.map(m => m.id);
   const title = document.getElementById('invCountTitle');
   if (title) title.textContent = `${list.length} Machine${list.length !== 1 ? 's' : ''}`;
   updateLocPrintAllBtn();
   const chips = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA'], ['OUT', 'Out'], ['BAD', 'Bad condition']].concat(isAdmin() ? [['ARCH', 'Archived']] : [])
-    .map(([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`).join('') + (isAdmin() ? '<button type="button" class="exp-chip" style="border-style:dashed" onclick="openMachParts()">Edit parts list</button>' : '');
+    .map(([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`).join('') + '<button type="button" class="exp-chip" style="border-style:dashed" onclick="printMachLabels()">Print labels</button>' + (isAdmin() ? '<button type="button" class="exp-chip" style="border-style:dashed" onclick="openMachParts()">Edit parts list</button>' : '');
   const bar = `<div style="display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none">${chips}</div>`;
   if (!list.length) {
     const msg = (q || _mFilter !== 'ALL') ? 'No machines match.' : (_machLoading ? 'Loading machines…' : 'No machines yet.<br>Tap + Machine to add one' + (isAdmin() ? ', or Bulk to upload many.' : '.'));
     el.innerHTML = bar + `<div class="empty"><div class="empty-icon">${ic('cpu')}</div><p>${msg}</p></div>`; return;
   }
   el.innerHTML = bar + list.map(m => `<div class="list-row" style="cursor:pointer;${machBad(m) ? 'border-left:4px solid var(--danger)' : ''}" onclick="openMachView('${m.id}')">
-    <div class="row-icon info">${ic('cpu')}</div>
+    ${machThumb(m)}
     <div class="row-body"><div class="row-title">${_esc(m.name)}</div>
       <div class="row-sub">${m.serial ? _esc(m.serial) : 'No serial'} · ${_esc(m.qrId)}${m.location ? ' · ' + _esc(m.location) : ''}</div>
       <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m)}</div></div>
@@ -7386,6 +7393,8 @@ function renderMachView() {
       <datalist id="machPartList">${names.map(p => `<option value="${_esc(p)}">`).join('')}</datalist>
       <input class="form-input" id="machPartTo" placeholder="Taken to (optional)" maxlength="80" style="flex:1" autocomplete="off">
       <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark out</button></div>`;
+  const photoBlock = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">${m.photoV > 0 ? `<img src="${machPhotoUrl(m)}" alt="" onerror="this.style.display='none'" style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex-shrink:0">` : ''}
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn btn-ghost btn-sm" style="cursor:pointer">${m.photoV > 0 ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" style="display:none" onchange="machPhotoPick(event)"></label>${m.photoV > 0 ? '<button class="btn btn-ghost btn-sm" onclick="machPhotoRemove()">Remove</button>' : ''}</div></div>`;
   let actions = '';
   if (live) actions = `<div class="form-label" style="margin-top:14px">Outward</div><div style="display:flex;gap:8px;flex-wrap:wrap">
     ${m.status === 'TESTED' ? `<button class="btn btn-ghost btn-sm" onclick="machKeep('${m.id}')">Keep ${_keepMach.days || 15} more days</button>` : ''}
@@ -7394,10 +7403,11 @@ function renderMachView() {
   else if (m.archived && adm) actions = `<div style="margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="machRestore('${m.id}')">Restore to the active list</button></div>`;
   const outRows = m.outKind ? row(m.outKind === 'SCRAPPED' ? 'Scrapped on' : 'Sent to', m.outKind === 'SCRAPPED' ? machFmt(m.outDate) : m.outTo + ' · ' + machFmt(m.outDate)) + (m.outKind === 'SENT_RETURNABLE' ? row('Back by', machFmt(m.returnBy)) : '') + row('Outward note', m.outNote) : '';
   document.getElementById('machViewBody').innerHTML = `
-    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${mBadgesHTML(m)}</div>
+    ${photoBlock}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${mBadgesHTML(m)}</div>
     ${row('Serial / NVM', m.serial || 'None')}${row('LabStock ID', m.qrId)}${row('Location', m.location)}${row('Request ID', m.requestId)}
     ${row('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : ''))}${row('Tested on', machFmt(m.testedOn))}${row('Tested by', m.status === 'TESTED' || m.status === 'TESTING' ? m.testedBy : '')}${row('Dispose by', machFmt(m.dueDate))}${outRows}${row('Notes', m.notes)}
     ${statusBlock}${partsBlock}${actions}
+    <div style="margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="printMachLabels(['${m.id}'])">${ic('printer')} Print QR label</button></div>
     <div class="form-label" style="margin-top:14px">History</div><div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>`;
   document.getElementById('machViewFoot').innerHTML = (adm ? `<button class="btn btn-ghost btn-full" onclick="openMachSheet('${m.id}')"><i data-ic="pencil"></i> Edit details</button><button class="btn btn-danger btn-full" onclick="deleteMach('${m.id}')"><i data-ic="trash-2"></i> Delete</button>` : '') + `<button class="btn btn-ghost btn-full" onclick="closeSheet('machViewSheet')">Close</button>`;
   hydrateIcons(document.getElementById('machViewFoot'));
@@ -7474,6 +7484,8 @@ function openMachSheet(id) {
   document.getElementById('mfPartOther').value = '';
   document.getElementById('mfStatusBox').style.display = m ? 'none' : '';
   document.getElementById('mfCondBox').style.display = m ? 'none' : '';
+  document.getElementById('mfPhotoBox').style.display = m ? 'none' : '';
+  _mfPhoto = undefined; mfRenderPhoto();
   const locs = [...new Set([...getItems().map(i => i.location), ..._mach.map(x => x.location)].map(x => String(x || '').trim()).filter(Boolean))].sort();
   document.getElementById('mfLocList').innerHTML = locs.map(l => `<option value="${_esc(l)}">`).join('');
   mfSetCond('GOOD'); mfRenderChips();
@@ -7490,7 +7502,7 @@ async function saveMach() {
       const extra = document.getElementById('mfPartOther').value.split(/[,;]/).map(s => s.trim()).filter(Boolean);
       const parts = _mfCond === 'BAD' ? [..._mfParts, ...extra] : [];
       if (_mfCond === 'BAD' && !parts.length) { toast('Pick or type at least one missing part, or choose Good', 'err'); btn.disabled = false; btn.textContent = 'Save'; return; }
-      const r = await pApi('POST', '/api/machines', { ...f, groupId: gid(), status: document.getElementById('mfStatus').value, parts, person: machWho() });
+      const r = await pApi('POST', '/api/machines', { ...f, groupId: gid(), status: document.getElementById('mfStatus').value, parts, person: machWho(), photo: typeof _mfPhoto === 'string' ? _mfPhoto : undefined });
       _mach.unshift(r.machine); logAct(`Machine inward: ${name}`); save();
       closeSheet('machSheet'); renderMachineList(); openMachView(r.machine.id);
     } else {
@@ -7745,6 +7757,67 @@ async function keepExport(fmt) {
     }
     closeSheet('keepExportSheet');
   } catch (e) { toast('Export failed: ' + e.message, 'err'); }
+}
+
+// ═══════════ MACHINES (Batch 3a): QR labels, photos, scan deep link ═══════════
+let _mfPhoto, _machShown = [], _qrMachine = null;
+const machPhotoUrl = m => `${RAILWAY_URL}/api/mach-photo/${encodeURIComponent(m.id)}?v=${m.photoV || 0}`;
+const machThumb = m => m.photoV > 0
+  ? `<div class="row-icon info" style="overflow:hidden;padding:0"><img src="${machPhotoUrl(m)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('cpu')" style="width:100%;height:100%;object-fit:cover"></div>`
+  : `<div class="row-icon info">${ic('cpu')}</div>`;
+
+// ── photo while adding a machine ──
+function mfRenderPhoto() {
+  const has = typeof _mfPhoto === 'string';
+  document.getElementById('mfPhotoPreview').innerHTML = has ? `<img src="${_mfPhoto}" style="width:100%;height:100%;object-fit:cover">` : `<span style="font-size:28px;opacity:.3">${ic('cpu')}</span>`;
+  document.getElementById('mfPhotoClear').style.display = has ? '' : 'none';
+}
+async function mfPickPhoto(ev) {
+  const f = ev.target.files[0]; ev.target.value = ''; if (!f) return;
+  try { _mfPhoto = await compressImage(f); mfRenderPhoto(); } catch (e) { toast('Could not read that image', 'err'); }
+}
+function mfClearPhoto() { _mfPhoto = undefined; mfRenderPhoto(); }
+
+// ── photo on an existing machine (any member) ──
+async function machPhotoPick(ev) {
+  const f = ev.target.files[0]; ev.target.value = ''; const m = getMach(_machViewId); if (!f || !m) return;
+  try {
+    const photo = await compressImage(f);
+    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/photo`, { groupId: gid(), photo, person: machWho() });
+    m.photoV = r.photoV; renderMachView(); renderMachineList(); toast('Photo saved', 'ok');
+  } catch (e) { toast('Could not save the photo: ' + e.message, 'err'); }
+}
+async function machPhotoRemove() {
+  const m = getMach(_machViewId); if (!m || !confirm('Remove the photo of this machine?')) return;
+  try { await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/photo`, { groupId: gid(), remove: true, person: machWho() }); m.photoV = 0; renderMachView(); renderMachineList(); }
+  catch (e) { toast(e.message, 'err'); }
+}
+
+// ── QR labels. The label carries the permanent id (?q=M-XXXXXX), so renaming a machine never breaks a printed label. ──
+const machQrUrl = m => QR_APP + '?q=' + encodeURIComponent(m.qrId);
+function printMachLabels(ids) {
+  const list = (ids && ids.length ? ids : _machShown).map(getMach).filter(Boolean);
+  if (!list.length) { toast('No machines to print', 'wrn'); return; }
+  if (list.length > 200) { toast('Print at most 200 labels at once. Use the filters to narrow the list', 'wrn'); return; }
+  const win = window.open('', '_blank'); if (!win) { toast('Allow popups for this site', 'err'); return; }
+  const data = JSON.stringify(list.map(m => ({ name: m.name, serial: m.serial || '', id: m.qrId, url: machQrUrl(m) }))).replace(/</g, '\\u003c');
+  const groupName = (S.groups.find(g => g.id === gid()) || {}).name || '';
+  win.document.write('<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Machine labels</title>' +
+    '<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"><\/script><style>' +
+    '*{box-sizing:border-box;margin:0;padding:0}body{font-family:Arial,sans-serif;padding:16px;background:#fff}h2{font-size:16px;margin-bottom:12px;color:#2d6a4f}' +
+    '.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}' +
+    '.cell{text-align:center;padding:12px 8px;border:1px dashed #bbb;border-radius:8px;page-break-inside:avoid;break-inside:avoid}' +
+    '.qr{width:130px;height:130px;margin:0 auto 8px}.name{font-size:13px;font-weight:700;line-height:1.3;word-break:break-word}' +
+    '.sn{font-size:11px;color:#555;margin-top:2px;word-break:break-word}.id{font-size:15px;font-weight:700;font-family:monospace;margin-top:4px;letter-spacing:1px}' +
+    'button{background:#2d6a4f;color:white;border:none;padding:10px 24px;border-radius:6px;font-size:14px;cursor:pointer;margin-bottom:16px;display:block}' +
+    '@media print{button{display:none}body{padding:4px}}<\/style></head><body>' +
+    '<h2>LabStock machine labels' + (groupName ? ' - ' + groupName.replace(/[<&]/g, '') : '') + '</h2><button onclick="window.print()">Print / Save as PDF</button><div class="grid" id="g"></div>' +
+    '<script>var L=' + data + ';var g=document.getElementById("g");L.forEach(function(m){var c=document.createElement("div");c.className="cell";' +
+    'var q=document.createElement("div");q.className="qr";var n=document.createElement("div");n.className="name";n.textContent=m.name;' +
+    'var s=document.createElement("div");s.className="sn";s.textContent=m.serial?("S/N "+m.serial):"No serial / NVM";var i=document.createElement("div");i.className="id";i.textContent=m.id;' +
+    'c.appendChild(q);c.appendChild(n);c.appendChild(s);c.appendChild(i);g.appendChild(c);' +
+    'new QRCode(q,{text:m.url,width:130,height:130,colorDark:"#000",colorLight:"#fff",correctLevel:QRCode.CorrectLevel.M});});<\/script></body></html>');
+  win.document.close(); toast('Label view opened', 'ok');
 }
 
 function resetData() {
@@ -8875,9 +8948,10 @@ function handleQRDeepLink() {
     setTimeout(async () => {
       if (qParam) {
         const hit = await resolveQr(qParam);
-        if (hit === 'removed') { toast(qParam.indexOf('L-') === 0 ? 'This location was removed' : 'This item was removed', 'wrn'); window.history.replaceState({}, '', window.location.pathname); return; }
+        if (hit === 'removed') { toast(qParam.indexOf('L-') === 0 ? 'This location was removed' : qParam.indexOf('M-') === 0 ? 'This machine was removed' : 'This item was removed', 'wrn'); window.history.replaceState({}, '', window.location.pathname); return; }
         if (!hit) { toast('Could not look up this QR code. Check the connection', 'err'); return; }
-        if (hit.type === 'location') locationParam = encodeURIComponent(String(hit.name).trim().toLowerCase());
+        if (hit.type === 'machine') _qrMachine = hit;
+        else if (hit.type === 'location') locationParam = encodeURIComponent(String(hit.name).trim().toLowerCase());
         else itemParam = encodeURIComponent(hit.name);
         groupParam = hit.groupId;
       }
@@ -8892,6 +8966,16 @@ function handleQRDeepLink() {
       }
       // Sync first so inventory is fresh
       await syncFromServer(true);
+
+      if (_qrMachine) {
+        const mh = _qrMachine; _qrMachine = null;
+        window.history.replaceState({}, '', window.location.pathname);
+        switchTab('inv'); setStockMode('machines');
+        await syncMachines();
+        if (!getMach(mh.id)) await loadMachArchived();
+        if (getMach(mh.id)) openMachView(mh.id); else toast('Machine not found. Try again', 'wrn');
+        return;
+      }
 
       if (locationParam) {
         switchTab('inv');
@@ -8980,10 +9064,14 @@ async function _showPublicQrView(id) {
   document.body.innerHTML = '<div style="padding:60px 20px;text-align:center;color:#888;font-family:system-ui,sans-serif">Loading item...</div>';
   const hit = await resolveQr(id);
   if (hit && hit !== 'removed' && hit.type === 'location') { _showPublicLocationView(encodeURIComponent(String(hit.name).trim().toLowerCase()), hit.groupId, hit.items || [], hit.name); return; }
+  if (hit && hit !== 'removed' && hit.type === 'machine') {
+    document.body.innerHTML = '<div style="min-height:100vh;background:#f5f3ee;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px"><div style="max-width:400px;width:100%;background:white;border-radius:16px;padding:28px;text-align:center;box-shadow:0 2px 16px rgba(0,0,0,.08)"><div style="font-size:18px;font-weight:800;color:#2d6a4f;margin-bottom:12px">LabStock</div><div style="font-weight:700;font-size:16px">' + _esc(hit.name) + '</div><div style="color:#888;font-size:12px;margin:6px 0 16px">Lab machine ' + _esc(String(id).toUpperCase()) + '</div><a href="' + window.location.href.split('?')[0] + '" style="display:block;padding:14px;background:#2d6a4f;color:white;border-radius:12px;text-decoration:none;font-weight:700;font-size:15px">Sign in to see this machine</a><div style="color:#aaa;font-size:11px;margin-top:10px">Scan the label again after signing in</div></div></div>';
+    return;
+  }
   if (hit && hit !== 'removed') { _showPublicItemView(hit.code || hit.name, hit.groupId, hit); return; }
   document.body.innerHTML = '<div style="min-height:100vh;background:#f5f3ee;font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:24px"><div style="max-width:400px;width:100%;background:white;border-radius:16px;padding:28px;text-align:center;box-shadow:0 2px 16px rgba(0,0,0,.08)">' +
     '<div style="font-size:18px;font-weight:800;color:#2d6a4f;margin-bottom:12px">LabStock</div>' +
-    '<div style="color:#e53935;font-weight:700;font-size:15px">' + (hit === 'removed' ? (String(id).toUpperCase().indexOf('L-') === 0 ? 'This location was removed' : 'This item was removed') : 'Could not load this QR code') + '</div>' +
+    '<div style="color:#e53935;font-weight:700;font-size:15px">' + (hit === 'removed' ? (String(id).toUpperCase().indexOf('L-') === 0 ? 'This location was removed' : String(id).toUpperCase().indexOf('M-') === 0 ? 'This machine was removed' : 'This item was removed') : 'Could not load this QR code') + '</div>' +
     '<div style="color:#aaa;font-size:12px;margin-top:8px">' + (hit === 'removed' ? 'It was deleted after this label was printed.' : 'Check your connection and scan again.') + '</div></div></div>';
 }
 
