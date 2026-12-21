@@ -1925,9 +1925,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
           <option value="NON_TESTED">Non-tested</option><option value="NEW">New</option><option value="TESTING">Testing</option>
           <option value="TESTED">Tested</option><option value="RCA">RCA</option></select></div>
       <div class="form-group"><label class="form-label">Purpose</label>
-        <select class="form-input" id="mfPurpose">
-          <option value="">Not set</option><option value="DEMO">Demo</option>
-          <option value="PARTICULAR">Particular testing</option><option value="FEATURE">Feature testing</option></select></div>
+        <input class="form-input" id="mfPurpose" list="mfPurposeList" placeholder="Type, or pick from the list" maxlength="60" autocomplete="off"><datalist id="mfPurposeList"></datalist></div>
       <div class="form-group"><label class="form-label">Location</label>
         <input class="form-input" id="mfLoc" list="mfLocList" placeholder="e.g. Test bench 2" maxlength="120" autocomplete="off"><datalist id="mfLocList"></datalist></div>
       <div class="form-group"><label class="form-label">Request ID (RCA)</label>
@@ -1966,7 +1964,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <button class="sheet-close" onclick="closeSheet('machBulkSheet')"><i data-ic="x"></i></button>
     </div>
     <div class="sheet-body">
-      <div class="info-box" style="font-size:12px;margin-bottom:4px">One row per machine. Only <b>Machine name</b> is required. Status: New, Non-tested, Testing, Tested, RCA. Purpose: Demo, Particular testing, Feature testing. <b>Missing parts</b>: names separated by commas (empty = Good). A serial/NVM that already exists is skipped. Rows without a serial are always added, so do not upload the same file twice.</div>
+      <div class="info-box" style="font-size:12px;margin-bottom:4px">One row per machine. Only <b>Machine name</b> is required. Status: New, Non-tested, Testing, Tested, RCA. Purpose: any text, up to 60 characters. <b>Missing parts</b>: names separated by commas (empty = Good). A serial/NVM that already exists is skipped. Rows without a serial are always added, so do not upload the same file twice.</div>
       <button class="btn btn-ghost btn-full btn-sm" onclick="machBulkTemplate()" style="margin-bottom:4px"><i data-ic="download"></i> Download Template CSV</button>
       <div class="form-group"><label class="form-label">Upload File (.csv or .xlsx)</label>
         <input type="file" class="form-input" id="mbFile" accept=".csv,.xlsx,.xls" onchange="machBulkPick(event)" style="padding:10px"></div>
@@ -7305,7 +7303,14 @@ async function importLogBulk() {
 // Separate from Stock, Products and the Log. Condition is never typed: a machine is Bad while a part is out of it.
 const M_ST = { NEW: 'New', NON_TESTED: 'Non-tested', TESTING: 'Testing', TESTED: 'Tested', RCA: 'RCA' };
 const M_ST_CLS = { NEW: '', NON_TESTED: 'bg-gray', TESTING: 'bg-warn', TESTED: 'bg-green', RCA: 'bg-red' };
-const M_PU = { DEMO: 'Demo', PARTICULAR: 'Particular testing', FEATURE: 'Feature testing' };
+const M_PU = { DEMO: 'Demo', PARTICULAR: 'Particular testing', FEATURE: 'Feature testing' };   // old codes only
+const puText = v => M_PU[v] || v || '';
+// Suggestions: the group's Purpose list (same as the Form) + Demo + anything already used on a machine.
+function machPurposeOptions() {
+  const seen = new Set(), out = [];
+  [...txPurposes(), 'Demo', ..._mach.map(m => puText(m.purpose))].forEach(p => { p = String(p || '').trim(); if (p && !seen.has(p.toLowerCase())) { seen.add(p.toLowerCase()); out.push(p); } });
+  const dl = document.getElementById('mfPurposeList'); if (dl) dl.innerHTML = out.map(p => `<option value="${_esc(p)}">`).join('');
+}
 const M_PARTS = ['Tank', 'Solenoid valve', 'Pump'];
 let _mach = [], _machGid = null, _machLoading = false, _mFilter = 'ALL', _machViewId = null, _machEditId = null, _mfParts = [], _mfCond = 'GOOD', _mbData = [];
 
@@ -7335,7 +7340,7 @@ function machEnter() {   // called when the Machines pill is opened
 // One badge row: Status · Purpose · Condition
 function mBadgesHTML(m) {
   const st = `<span class="badge ${M_ST_CLS[m.status] || 'bg-gray'}"${m.status === 'NEW' ? ' style="background:#e8f0fe;color:#1a56c4"' : ''}>${M_ST[m.status] || _esc(m.status)}</span>`;
-  const pu = m.purpose ? `<span class="badge bg-gray">${M_PU[m.purpose]}</span>` : '';
+  const pu = m.purpose ? `<span class="badge bg-gray">${_esc(puText(m.purpose))}</span>` : '';
   if (m.archived) return st + pu + (m.outKind === 'SCRAPPED' ? '<span class="badge bg-red">Scrapped</span>' : `<span class="badge bg-gray">Sent to ${_esc(m.outTo)}</span>`);
   const cond = machBad(m) ? `<span class="badge bg-red">Bad: ${m.openParts.map(p => _esc(p.part)).join(', ')} missing</span>` : '<span class="badge bg-green">Good</span>';
   const out = m.outKind === 'SENT_RETURNABLE' ? `<span class="badge bg-warn">Out: ${_esc(m.outTo)} · back by ${machFmt(m.returnBy)}</span>` : '';
@@ -7395,6 +7400,9 @@ function renderMachView() {
       <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark out</button></div>`;
   const photoBlock = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">${m.photoV > 0 ? `<img src="${machPhotoUrl(m)}" alt="" onerror="this.style.display='none'" style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex-shrink:0">` : ''}
     <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn btn-ghost btn-sm" style="cursor:pointer">${m.photoV > 0 ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" style="display:none" onchange="machPhotoPick(event)"></label>${m.photoV > 0 ? '<button class="btn btn-ghost btn-sm" onclick="machPhotoRemove()">Remove</button>' : ''}</div></div>`;
+  const purposeBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Purpose</div>
+    <div style="display:flex;gap:8px"><input class="form-input" id="machPurposeIn" list="mfPurposeList" placeholder="e.g. Benchmarking, Demo" value="${_esc(puText(m.purpose))}" maxlength="60" style="flex:1" autocomplete="off"><button class="btn btn-ghost btn-sm" onclick="machSavePurpose()">Save</button></div>`;
+  machPurposeOptions();
   let actions = '';
   if (live) actions = `<div class="form-label" style="margin-top:14px">Outward</div><div style="display:flex;gap:8px;flex-wrap:wrap">
     ${m.status === 'TESTED' ? `<button class="btn btn-ghost btn-sm" onclick="machKeep('${m.id}')">Keep ${_keepMach.days || 15} more days</button>` : ''}
@@ -7406,7 +7414,7 @@ function renderMachView() {
     ${photoBlock}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${mBadgesHTML(m)}</div>
     ${row('Serial / NVM', m.serial || 'None')}${row('LabStock ID', m.qrId)}${row('Location', m.location)}${row('Request ID', m.requestId)}
     ${row('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : ''))}${row('Tested on', machFmt(m.testedOn))}${row('Tested by', m.status === 'TESTED' || m.status === 'TESTING' ? m.testedBy : '')}${row('Dispose by', machFmt(m.dueDate))}${outRows}${row('Notes', m.notes)}
-    ${statusBlock}${partsBlock}${actions}
+    ${purposeBlock}${statusBlock}${partsBlock}${actions}
     <div style="margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="printMachLabels(['${m.id}'])">${ic('printer')} Print QR label</button></div>
     <div class="form-label" style="margin-top:14px">History</div><div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>`;
   document.getElementById('machViewFoot').innerHTML = (adm ? `<button class="btn btn-ghost btn-full" onclick="openMachSheet('${m.id}')"><i data-ic="pencil"></i> Edit details</button><button class="btn btn-danger btn-full" onclick="deleteMach('${m.id}')"><i data-ic="trash-2"></i> Delete</button>` : '') + `<button class="btn btn-ghost btn-full" onclick="closeSheet('machViewSheet')">Close</button>`;
@@ -7416,7 +7424,7 @@ async function loadMachHistory(id) {
   try {
     const rows = await pApi('GET', `/api/machines/${encodeURIComponent(id)}/history?groupId=${encodeURIComponent(gid())}`);
     if (_machViewId !== id) return;
-    const txt = h => h.kind === 'STATUS' ? `Status ${M_ST[h.from] || h.from} → ${M_ST[h.to] || h.to}` : h.kind === 'CREATED' ? (h.note || 'Inward') : h.kind === 'PART_OUT' ? `Part out: ${h.to}` : h.kind === 'PART_BACK' ? `Part back: ${h.from}` : h.kind === 'SENT' ? `Sent to ${h.to}${h.note ? ' · ' + h.note : ''}` : h.kind === 'SCRAPPED' ? 'Scrapped' : h.kind === 'RETURNED' ? 'Came back from ' + h.from : h.kind === 'KEEP' ? 'Kept: ' + h.note : h.kind === 'RESTORED' ? 'Restored' : h.kind === 'PURPOSE' ? `Purpose ${M_PU[h.from] || 'none'} → ${M_PU[h.to] || 'none'}` : (h.note || h.kind);
+    const txt = h => h.kind === 'STATUS' ? `Status ${M_ST[h.from] || h.from} → ${M_ST[h.to] || h.to}` : h.kind === 'CREATED' ? (h.note || 'Inward') : h.kind === 'PART_OUT' ? `Part out: ${h.to}` : h.kind === 'PART_BACK' ? `Part back: ${h.from}` : h.kind === 'SENT' ? `Sent to ${h.to}${h.note ? ' · ' + h.note : ''}` : h.kind === 'SCRAPPED' ? 'Scrapped' : h.kind === 'RETURNED' ? 'Came back from ' + h.from : h.kind === 'KEEP' ? 'Kept: ' + h.note : h.kind === 'RESTORED' ? 'Restored' : h.kind === 'PURPOSE' ? `Purpose ${puText(h.from) || 'none'} → ${puText(h.to) || 'none'}` : (h.note || h.kind);
     const el = document.getElementById('machHistory'); if (!el) return;
     el.innerHTML = rows.length ? rows.map(h => `<div style="padding:5px 0;border-bottom:1px solid var(--border)"><div style="color:var(--text);font-weight:600">${_esc(txt(h))}</div><div>${_esc(h.by || '')} · ${machFmt(h.at)}</div></div>`).join('') : 'No history yet.';
   } catch (e) { const el = document.getElementById('machHistory'); if (el) el.textContent = 'Could not load history'; }
@@ -7477,7 +7485,8 @@ function openMachSheet(id) {
   document.getElementById('mfName').value = m ? m.name : '';
   document.getElementById('mfSerial').value = m ? m.serial : '';
   document.getElementById('mfStatus').value = 'NON_TESTED';
-  document.getElementById('mfPurpose').value = m ? m.purpose : '';
+  document.getElementById('mfPurpose').value = m ? puText(m.purpose) : '';
+  machPurposeOptions();
   document.getElementById('mfLoc').value = m ? m.location : '';
   document.getElementById('mfReq').value = m ? m.requestId : '';
   document.getElementById('mfNotes').value = m ? m.notes : '';
@@ -7494,7 +7503,7 @@ function openMachSheet(id) {
 async function saveMach() {
   const name = document.getElementById('mfName').value.trim();
   if (!name) { toast('Enter the machine name', 'err'); return; }
-  const f = { name, serial: document.getElementById('mfSerial').value.trim(), purpose: document.getElementById('mfPurpose').value,
+  const f = { name, serial: document.getElementById('mfSerial').value.trim(), purpose: document.getElementById('mfPurpose').value.trim(),
     location: document.getElementById('mfLoc').value.trim(), requestId: document.getElementById('mfReq').value.trim(), notes: document.getElementById('mfNotes').value.trim() };
   const btn = document.getElementById('mfSave'); btn.disabled = true; btn.textContent = 'Saving…';
   try {
@@ -7528,7 +7537,6 @@ function openMachBulk() {
   openSheet('machBulkSheet');
 }
 const MB_ST = { new: 'NEW', nontested: 'NON_TESTED', nottested: 'NON_TESTED', untested: 'NON_TESTED', testing: 'TESTING', tested: 'TESTED', rca: 'RCA' };
-const MB_PU = { demo: 'DEMO', particular: 'PARTICULAR', particulartesting: 'PARTICULAR', feature: 'FEATURE', featuretesting: 'FEATURE' };
 const MB_COL = { name: ['machinename', 'name', 'model', 'machine', 'machinemodel'], serial: ['serialnvm', 'serial', 'nvm', 'nvmnumber', 'serialnumber', 'serialno'], status: ['status'], purpose: ['purpose'],
   location: ['location'], requestId: ['requestid', 'request'], parts: ['missingparts', 'parts', 'missing'], notes: ['notes', 'remarks', 'note'] };
 async function machBulkPick(ev) {
@@ -7547,9 +7555,8 @@ async function machBulkPick(ev) {
       if (r.every(c => c === '')) return;
       const n = i + 2, name = get(r, 'name'); if (!name) { errors.push({ row: n, reason: 'machine name is empty' }); return; }
       const st = get(r, 'status'), pu = get(r, 'purpose');
-      const status = st ? MB_ST[nk(st)] : 'NON_TESTED', purpose = pu ? MB_PU[nk(pu)] : '';
+      const status = st ? MB_ST[nk(st)] : 'NON_TESTED', purpose = pu.slice(0, 60);
       if (!status) { errors.push({ row: n, reason: `unknown status "${st}"` }); return; }
-      if (pu && !purpose) { errors.push({ row: n, reason: `unknown purpose "${pu}"` }); return; }
       const serial = get(r, 'serial'); if (!serial) noSerial++;
       _mbData.push({ n, name, serial, status, purpose, location: get(r, 'location'), requestId: get(r, 'requestId'), parts: get(r, 'parts').split(/[,;|]/).map(s => s.trim()).filter(Boolean), notes: get(r, 'notes') });
     });
@@ -7719,7 +7726,7 @@ function keepExportRows(overOnly) {
     add(['Sample', e.itemName, '', e.qty + (e.unit && e.unit !== 'units' ? ' ' + e.unit : ''), e.type === 'OUT' ? (e.receiver || '') : (e.labMember || e.person || ''), e.type === 'OUT' ? 'Outward' : 'Inward', e.purpose || '', e.requestId || '', e.keepUntil || '', od(d), 'Open'], d); });
   (_keepMach.machines || []).forEach(m => {
     const o = !!m.outKind, due = o ? m.returnBy : m.dueDate, d = daysUntil(due);
-    add(['Machine', m.name, m.serial || m.qrId, 1, o ? m.outTo : '', o ? 'Outward' : '', M_PU[m.purpose] || '', m.requestId || '', due || '', od(d), o ? 'Out (returnable)' : 'Tested' + (m.testedBy ? ' by ' + m.testedBy : '')], d); });
+    add(['Machine', m.name, m.serial || m.qrId, 1, o ? m.outTo : '', o ? 'Outward' : '', puText(m.purpose), m.requestId || '', due || '', od(d), o ? 'Out (returnable)' : 'Tested' + (m.testedBy ? ' by ' + m.testedBy : '')], d); });
   (_keepMach.parts || []).forEach(p => add(['Part', `${p.part} (${p.machineName})`, p.qrId, 1, p.outTo || '', '', '', '', '', '', 'Part out'], null));
   return rows;
 }
@@ -7818,6 +7825,17 @@ function printMachLabels(ids) {
     'c.appendChild(q);c.appendChild(n);c.appendChild(s);c.appendChild(i);g.appendChild(c);' +
     'new QRCode(q,{text:m.url,width:130,height:130,colorDark:"#000",colorLight:"#fff",correctLevel:QRCode.CorrectLevel.M});});<\/script></body></html>');
   win.document.close(); toast('Label view opened', 'ok');
+}
+
+async function machSavePurpose() {
+  const m = getMach(_machViewId), inp = document.getElementById('machPurposeIn'); if (!m || !inp) return;
+  const purpose = inp.value.trim().slice(0, 60);
+  if (purpose === puText(m.purpose)) { toast('No change', 'wrn'); return; }
+  try {
+    const r = await pApi('POST', `/api/machines/${encodeURIComponent(m.id)}/purpose`, { groupId: gid(), purpose, person: machWho() });
+    m.purpose = r.purpose; logAct(`Machine ${m.name}: purpose → ${r.purpose || 'none'}`); save();
+    renderMachView(); renderMachineList(); loadMachHistory(m.id); toast('Purpose saved', 'ok');
+  } catch (e) { toast(e.message, 'err'); }
 }
 
 function resetData() {
