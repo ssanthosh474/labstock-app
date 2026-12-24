@@ -717,6 +717,26 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
   body:has(#productPage.open,#logPage.open,#piPage.open) .page-scroll{pointer-events:none}
   body:has(#productPage.open,#logPage.open,#piPage.open) .page-scroll :is(.list-row,.category-tile){pointer-events:auto}
 }
+
+/* Machines screens (Direction A) */
+.mc-chips{display:flex;gap:6px;padding:10px 16px;overflow-x:auto;scrollbar-width:none}
+.mc-chips2{padding-top:0}
+.mc-row{display:flex;align-items:center;gap:12px;padding:12px;background:var(--surface);border-radius:var(--r);margin:0 16px 8px;cursor:pointer}
+.mc-th{width:42px;height:42px;flex:0 0 42px;border-radius:var(--r-sm);background:#e0f0fb;color:#1a56c4;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.mc-nm{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-sb{font-size:12px;color:var(--muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc-flag{font-size:12px;font-weight:600;margin-top:3px;color:var(--text2)}
+.mc-flag.bad{color:var(--danger)}.mc-flag.miss{color:#a35c00}
+.mc-head{display:flex;gap:12px;align-items:center;background:var(--surface2);border-radius:var(--r);padding:12px}
+.mc-tabs{display:flex;gap:20px;border-bottom:1px solid var(--border);margin:2px 0 0}
+.mc-tab{padding:8px 0;font-size:13px;font-weight:600;color:var(--muted);background:none;border:none;border-bottom:2px solid transparent;font-family:var(--body);cursor:pointer}
+.mc-tab.on{color:var(--accent);border-bottom-color:var(--accent)}
+.mc-kv{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--border);font-size:13px}
+.mc-kv span:first-child{color:var(--muted)}.mc-kv span:last-child{font-weight:600;text-align:right}
+.mc-sec{font-size:12px;font-weight:700;color:var(--muted);margin:4px 0 -6px}
+.mc-act{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:13px 14px;border:1.5px solid var(--border);background:var(--surface);border-radius:var(--r-sm);font-family:var(--body);font-size:14px;font-weight:600;color:var(--text);cursor:pointer}
+.mc-act.on{background:var(--accent-bg);border-color:var(--accent-l);color:var(--accent)}
+.mc-act.danger{color:var(--danger)}
 </style>
 </head>
 <body>
@@ -929,6 +949,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <div class="search-wrap" id="machSearchWrap" style="display:none">
         <span><i data-ic="search"></i></span>
         <input id="machSearch" placeholder="Search machines (name, serial, ID, location)..." oninput="renderMachineList()">
+        <button type="button" onclick="openMachTools()" aria-label="Machine tools" style="background:none;border:none;cursor:pointer;color:var(--text2);padding:0;display:flex"><i data-ic="ellipsis"></i></button>
       </div>
       <!-- Filter/Sort bar (Items mode only) -->
       <div id="invFilterRow" style="padding:8px 16px 0;display:flex;gap:8px;overflow-x:auto;scrollbar-width:none">
@@ -1915,21 +1936,25 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <button class="sheet-close" onclick="closeSheet('machSheet')"><i data-ic="x"></i></button>
     </div>
     <div class="sheet-body">
+      <div class="mc-sec">Identity</div>
+      <div class="form-group" id="mfPhotoBox"><label class="form-label">Photo (optional)</label>
+        <div style="display:flex;gap:10px;align-items:center">
+          <div id="mfPhotoPreview" style="width:64px;height:64px;border-radius:var(--r-sm);background:var(--surface2);overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0"></div>
+          <label class="btn btn-ghost btn-sm" style="cursor:pointer">Take / choose<input type="file" accept="image/*" style="display:none" onchange="mfPickPhoto(event)"></label>
+          <button type="button" class="btn btn-ghost btn-sm" id="mfPhotoClear" onclick="mfClearPhoto()" style="display:none">Remove</button>
+        </div></div>
       <div class="form-group"><label class="form-label">Machine name / model *</label>
         <input class="form-input" id="mfName" placeholder="e.g. RO Model X" maxlength="120" autocomplete="off"></div>
       <div class="form-group"><label class="form-label">Serial / NVM number</label>
         <input class="form-input" id="mfSerial" placeholder="Leave empty if the machine has none" maxlength="80" autocomplete="off">
-        <div style="font-size:11px;color:var(--muted);margin-top:4px">Without a number, the machine is identified by its LabStock ID (M-…).</div></div>
+        <div style="font-size:11px;color:var(--muted)">Without a number, the machine is identified by its LabStock ID (M-…).</div></div>
+      <div class="mc-sec">State</div>
       <div class="form-group" id="mfStatusBox"><label class="form-label">Status</label>
         <select class="form-input" id="mfStatus">
           <option value="NON_TESTED">Non-tested</option><option value="NEW">New</option><option value="TESTING">Testing</option>
           <option value="TESTED">Tested</option><option value="RCA">RCA</option></select></div>
       <div class="form-group"><label class="form-label">Purpose</label>
         <input class="form-input" id="mfPurpose" list="mfPurposeList" placeholder="Type, or pick from the list" maxlength="60" autocomplete="off"><datalist id="mfPurposeList"></datalist></div>
-      <div class="form-group"><label class="form-label">Location</label>
-        <input class="form-input" id="mfLoc" list="mfLocList" placeholder="e.g. Test bench 2" maxlength="120" autocomplete="off"><datalist id="mfLocList"></datalist></div>
-      <div class="form-group"><label class="form-label">Request ID (RCA)</label>
-        <input class="form-input" id="mfReq" maxlength="80" autocomplete="off"></div>
       <div class="form-group" id="mfCondBox"><label class="form-label">Condition</label>
         <div class="type-toggle">
           <button type="button" class="type-btn in-on" id="mfCondGood" onclick="mfSetCond('GOOD')">Good (assembled)</button>
@@ -1938,19 +1963,18 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
         <div id="mfPartsBox" style="margin-top:8px">
           <div style="font-size:12px;color:var(--muted);margin-bottom:6px">Missing components, if any. A machine with a missing component is Bad (disassembled).</div>
           <div id="mfPartChips" style="display:flex;gap:6px;flex-wrap:wrap"></div>
-          <input class="form-input" id="mfPartOther" placeholder="Other parts, separated by commas" maxlength="120" style="margin-top:8px" autocomplete="off">
+          <input class="form-input" id="mfPartOther" placeholder="Other components, separated by commas" maxlength="120" style="margin-top:8px" autocomplete="off">
         </div></div>
+      <div class="mc-sec">Where</div>
+      <div class="form-group"><label class="form-label">Location</label>
+        <input class="form-input" id="mfLoc" list="mfLocList" placeholder="e.g. Test bench 2" maxlength="120" autocomplete="off"><datalist id="mfLocList"></datalist></div>
+      <div class="form-group"><label class="form-label">Request ID (RCA)</label>
+        <input class="form-input" id="mfReq" maxlength="80" autocomplete="off"></div>
       <div class="form-group"><label class="form-label">Notes</label>
         <input class="form-input" id="mfNotes" maxlength="300" autocomplete="off"></div>
-      <div class="form-group" id="mfPhotoBox"><label class="form-label">Photo (optional)</label>
-        <div style="display:flex;gap:10px;align-items:center">
-          <div id="mfPhotoPreview" style="width:72px;height:72px;border-radius:10px;background:var(--surface2);overflow:hidden;display:flex;align-items:center;justify-content:center;flex-shrink:0"></div>
-          <label class="btn btn-ghost btn-sm" style="cursor:pointer">Take / choose<input type="file" accept="image/*" style="display:none" onchange="mfPickPhoto(event)"></label>
-          <button type="button" class="btn btn-ghost btn-sm" id="mfPhotoClear" onclick="mfClearPhoto()" style="display:none">Remove</button>
-        </div></div>
     </div>
     <div class="sheet-footer">
-      <button class="btn btn-primary btn-full" id="mfSave" onclick="saveMach()">Save</button>
+      <button class="btn btn-primary btn-full" id="mfSave" onclick="saveMach()">Save machine</button>
       <button class="btn btn-ghost btn-full" onclick="closeSheet('machSheet')">Cancel</button>
     </div>
   </div>
@@ -2183,6 +2207,35 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
       <button class="btn btn-ghost btn-full" onclick="keepExport('xlsx')"><i data-ic="download"></i> Excel (.xlsx)</button>
     </div>
     <div class="sheet-footer"><button class="btn btn-ghost btn-full" onclick="closeSheet('keepExportSheet')">Close</button></div>
+  </div>
+</div>
+
+<!-- Machines: status, more actions, tools -->
+<div class="sheet-overlay" id="machStatusSheet" onclick="sheetBgClose(event,'machStatusSheet')">
+  <div class="sheet"><div class="sheet-handle"></div>
+    <div class="sheet-hd"><div class="sheet-title">Change status</div><button class="sheet-close" onclick="closeSheet('machStatusSheet')"><i data-ic="x"></i></button></div>
+    <div class="sheet-body">
+      <div class="form-group"><label class="form-label">Tested by (saved with Testing / Tested)</label><input class="form-input" id="machTestedBy" maxlength="80" autocomplete="off"></div>
+      <div id="machStatusList" style="display:flex;flex-direction:column;gap:8px"></div>
+    </div>
+    <div class="sheet-footer"><button class="btn btn-ghost btn-full" onclick="closeSheet('machStatusSheet')">Close</button></div>
+  </div>
+</div>
+<div class="sheet-overlay" id="machMoreSheet" onclick="sheetBgClose(event,'machMoreSheet')">
+  <div class="sheet"><div class="sheet-handle"></div>
+    <div class="sheet-hd"><div class="sheet-title">More</div><button class="sheet-close" onclick="closeSheet('machMoreSheet')"><i data-ic="x"></i></button></div>
+    <div class="sheet-body" id="machMoreBody" style="gap:8px"></div>
+    <div class="sheet-footer"><button class="btn btn-ghost btn-full" onclick="closeSheet('machMoreSheet')">Close</button></div>
+  </div>
+</div>
+<div class="sheet-overlay" id="machToolsSheet" onclick="sheetBgClose(event,'machToolsSheet')">
+  <div class="sheet"><div class="sheet-handle"></div>
+    <div class="sheet-hd"><div class="sheet-title">Machine tools</div><button class="sheet-close" onclick="closeSheet('machToolsSheet')"><i data-ic="x"></i></button></div>
+    <div class="sheet-body" style="gap:8px">
+      <button type="button" class="mc-act" onclick="machMoreDo(function(){printMachLabels()},'machToolsSheet')"><i data-ic="qr-code"></i> Print QR labels for the machines shown</button>
+      <button type="button" class="mc-act" id="mtParts" onclick="machMoreDo(function(){openMachParts()},'machToolsSheet')"><i data-ic="wrench"></i> Edit parts list</button>
+    </div>
+    <div class="sheet-footer"><button class="btn btn-ghost btn-full" onclick="closeSheet('machToolsSheet')">Close</button></div>
   </div>
 </div>
 
@@ -7338,9 +7391,9 @@ function machEnter() {   // called when the Machines pill is opened
 }
 
 // One badge row: Status · Purpose · Condition
-function mBadgesHTML(m) {
+function mBadgesHTML(m, noPu) {
   const st = `<span class="badge ${M_ST_CLS[m.status] || 'bg-gray'}"${m.status === 'NEW' ? ' style="background:#e8f0fe;color:#1a56c4"' : ''}>${M_ST[m.status] || _esc(m.status)}</span>`;
-  const pu = m.purpose ? `<span class="badge bg-gray">${_esc(puText(m.purpose))}</span>` : '';
+  const pu = (m.purpose && !noPu) ? `<span class="badge bg-gray">${_esc(puText(m.purpose))}</span>` : '';
   if (m.archived) return st + pu + (m.outKind === 'SCRAPPED' ? '<span class="badge bg-red">Scrapped</span>' : `<span class="badge bg-gray">Sent to ${_esc(m.outTo)}</span>`);
   const cond = machBad(m) ? '<span class="badge bg-red">Bad (disassembled)</span>' : '<span class="badge bg-green">Good (assembled)</span>';
   const miss = (m.openParts || []).length ? `<span class="badge bg-warn">Missing: ${m.openParts.map(p => _esc(p.part)).join(', ')}</span>` : '';
@@ -7348,79 +7401,87 @@ function mBadgesHTML(m) {
   return st + pu + out + cond + miss;
 }
 
+let _mFiltersOpen = false;
+function toggleMFilters() { _mFiltersOpen = !_mFiltersOpen; renderMachineList(); }
 function renderMachineList() {
   const el = document.getElementById('invList'); if (!el) return;
   const q = (document.getElementById('machSearch')?.value || '').trim().toLowerCase();
   const all = _mFilter === 'ARCH' ? _machArch : _mach;
   const cnt = k => k === 'ALL' ? _mach.length : k === 'BAD' ? _mach.filter(machBad).length : k === 'OUT' ? _mach.filter(m => m.outKind).length : k === 'INC' ? _mach.filter(m => (m.openParts || []).length).length : _mach.filter(m => m.status === k).length;
-  const list = all.filter(m => (_mFilter === 'ALL' || _mFilter === 'ARCH' || (_mFilter === 'BAD' ? machBad(m) : _mFilter === 'INC' ? (m.openParts || []).length > 0 : _mFilter === 'OUT' ? !!m.outKind : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes)));
+  const list = all.filter(m => (_mFilter === 'ALL' || _mFilter === 'ARCH' || (_mFilter === 'BAD' ? machBad(m) : _mFilter === 'INC' ? (m.openParts || []).length > 0 : _mFilter === 'OUT' ? !!m.outKind : m.status === _mFilter)) && (!q || kwMatch(q, m.name, m.serial, m.qrId, m.location, m.requestId, m.notes, puText(m.purpose))));
   _machShown = list.map(m => m.id);
   const title = document.getElementById('invCountTitle');
   if (title) title.textContent = `${list.length} Machine${list.length !== 1 ? 's' : ''}`;
   updateLocPrintAllBtn();
-  const chips = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA'], ['OUT', 'Out'], ['BAD', 'Disassembled'], ['INC', 'Incomplete']].concat(isAdmin() ? [['ARCH', 'Archived']] : [])
-    .map(([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`).join('') + '<button type="button" class="exp-chip" style="border-style:dashed" onclick="printMachLabels()">Print labels</button>' + (isAdmin() ? '<button type="button" class="exp-chip" style="border-style:dashed" onclick="openMachParts()">Edit parts list</button>' : '');
-  const bar = `<div style="display:flex;gap:6px;overflow-x:auto;padding:10px 16px;scrollbar-width:none">${chips}</div>`;
+  const prim = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA']];
+  const sec = [['OUT', 'Out'], ['BAD', 'Disassembled'], ['INC', 'Incomplete']].concat(isAdmin() ? [['ARCH', 'Archived']] : []);
+  const chip = ([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`;
+  const secOn = sec.some(([k]) => k === _mFilter);
+  const bar = `<div class="mc-chips">${prim.map(chip).join('')}<button type="button" class="exp-chip${secOn || _mFiltersOpen ? ' on' : ''}" onclick="toggleMFilters()">${ic('list-filter')} Filters</button></div>` + (secOn || _mFiltersOpen ? `<div class="mc-chips mc-chips2">${sec.map(chip).join('')}</div>` : '');
   if (!list.length) {
     const msg = (q || _mFilter !== 'ALL') ? 'No machines match.' : (_machLoading ? 'Loading machines…' : 'No machines yet.<br>Tap + Machine to add one' + (isAdmin() ? ', or Bulk to upload many.' : '.'));
     el.innerHTML = bar + `<div class="empty"><div class="empty-icon">${ic('cpu')}</div><p>${msg}</p></div>`; return;
   }
-  el.innerHTML = bar + list.map(m => `<div class="list-row" style="cursor:pointer;${machBad(m) ? 'border-left:4px solid var(--danger)' : ''}" onclick="openMachView('${m.id}')">
-    ${machThumb(m)}
-    <div class="row-body"><div class="row-title">${_esc(m.name)}</div>
-      <div class="row-sub">${m.serial ? _esc(m.serial) : 'No serial'} · ${_esc(m.qrId)}${m.location ? ' · ' + _esc(m.location) : ''}</div>
-      <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m)}</div></div>
-    <span style="color:var(--muted);font-size:20px">›</span></div>`).join('');
+  const flag = m => {
+    if (m.archived) return m.outKind === 'SCRAPPED' ? '<div class="mc-flag bad">Scrapped</div>' : `<div class="mc-flag">Sent to ${_esc(m.outTo)}</div>`;
+    let h = '';
+    if (m.outKind === 'SENT_RETURNABLE') h += `<div class="mc-flag miss">Out: ${_esc(m.outTo)} · back by ${machFmt(m.returnBy)}</div>`;
+    const miss = (m.openParts || []).map(p => _esc(p.part)).join(', ');
+    if (machBad(m)) h += `<div class="mc-flag bad">Disassembled${miss ? ' · Missing: ' + miss : ''}</div>`;
+    return h;
+  };
+  const stBadge = m => `<span class="badge ${M_ST_CLS[m.status] || 'bg-gray'}"${m.status === 'NEW' ? ' style="background:#e8f0fe;color:#1a56c4"' : ''}>${M_ST[m.status] || _esc(m.status)}</span>`;
+  el.innerHTML = bar + list.map(m => `<div class="mc-row" onclick="openMachView('${m.id}')">${machThumb(m)}
+    <div style="flex:1;min-width:0"><div class="mc-nm">${_esc(m.name)}</div>
+      <div class="mc-sb">${m.serial ? _esc(m.serial) : 'No serial'}${m.location ? ' · ' + _esc(m.location) : ''}</div>${flag(m)}</div>
+    ${stBadge(m)}</div>`).join('');
 }
 
 // ── detail sheet ──
 function openMachView(id) {
   if (!getMach(id)) return;
-  _machViewId = id; renderMachView();
+  _machViewId = id;
+  if (!document.getElementById('machViewSheet').classList.contains('open')) _mvTab = 'ov';
+  renderMachView();
   if (!document.getElementById('machViewSheet').classList.contains('open')) openSheet('machViewSheet');
   loadMachHistory(id);
 }
+let _mvTab = 'ov';
+function setMvTab(t) { _mvTab = t; renderMachView(); if (t === 'hist') loadMachHistory(_machViewId); }
 function renderMachView() {
   const m = getMach(_machViewId); if (!m) { closeSheet('machViewSheet'); return; }
-  document.getElementById('machViewTitle').textContent = m.name;
-  const adm = isAdmin(), live = !m.archived && !m.outKind;
-  const row = (l, v) => v ? `<div style="display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid var(--border);font-size:13px"><span style="color:var(--muted)">${l}</span><span style="text-align:right;font-weight:600">${_esc(v)}</span></div>` : '';
-  const statusChips = Object.keys(M_ST).map(k => `<button type="button" class="exp-chip${m.status === k ? ' on' : ''}" onclick="machSetStatus('${k}')">${M_ST[k]}</button>`).join('');
-  const parts = (m.openParts || []).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)">
-      <div style="flex:1"><div style="font-weight:700;font-size:13px">${_esc(p.part)}</div><div style="font-size:11px;color:var(--muted)">${_esc(p.note || '')}${p.outTo ? ' · to ' + _esc(p.outTo) : ''} · ${machFmt(p.outAt)}</div></div>
-      <button class="btn btn-ghost btn-sm" onclick="machPartBack(${p.id})">Back in</button></div>`).join('');
-  const names = machPartNames();
-  const statusBlock = live ? `<div class="form-label" style="margin-top:14px">Status</div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap">${statusChips}</div>
-    <input class="form-input" id="machTestedBy" placeholder="Tested by (saved with Testing / Tested)" value="${_esc(m.testedBy || machWho())}" maxlength="80" style="margin-top:8px" autocomplete="off">` : '';
-  const condBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Condition</div><div class="type-toggle"><button type="button" class="type-btn${machBad(m) ? '' : ' in-on'}" onclick="machSetCondition('GOOD')">Good (assembled)</button><button type="button" class="type-btn${machBad(m) ? ' in-on' : ''}" onclick="machSetCondition('BAD')">Bad (disassembled)</button></div>`;
-  const partsBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Missing components</div>
-    ${parts || '<div style="font-size:12px;color:var(--muted);padding:4px 0">None. All components are present.</div>'}
-    <div style="display:flex;gap:8px;margin-top:8px"><input class="form-input" id="machPartIn" list="machPartList" placeholder="Part, e.g. Pump" maxlength="60" style="flex:1" autocomplete="off">
-      <datalist id="machPartList">${names.map(p => `<option value="${_esc(p)}">`).join('')}</datalist>
-      <input class="form-input" id="machPartTo" placeholder="Taken to (optional)" maxlength="80" style="flex:1" autocomplete="off">
-      <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark out</button></div>`;
-  const photoBlock = `<div style="display:flex;gap:10px;align-items:center;margin-bottom:12px">${m.photoV > 0 ? `<img src="${machPhotoUrl(m)}" alt="" onerror="this.style.display='none'" style="width:96px;height:96px;object-fit:cover;border-radius:12px;flex-shrink:0">` : ''}
-    <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn btn-ghost btn-sm" style="cursor:pointer">${m.photoV > 0 ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" style="display:none" onchange="machPhotoPick(event)"></label>${m.photoV > 0 ? '<button class="btn btn-ghost btn-sm" onclick="machPhotoRemove()">Remove</button>' : ''}</div></div>`;
-  const purposeBlock = m.archived ? '' : `<div class="form-label" style="margin-top:14px">Purpose</div>
-    <div style="display:flex;gap:8px"><input class="form-input" id="machPurposeIn" list="mfPurposeList" placeholder="e.g. Benchmarking, Demo" value="${_esc(puText(m.purpose))}" maxlength="60" style="flex:1" autocomplete="off"><button class="btn btn-ghost btn-sm" onclick="machSavePurpose()">Save</button></div>`;
-  machPurposeOptions();
-  let actions = '';
-  if (live) actions = `<div class="form-label" style="margin-top:14px">Outward</div><div style="display:flex;gap:8px;flex-wrap:wrap">
-    ${m.status === 'TESTED' ? `<button class="btn btn-ghost btn-sm" onclick="machKeep('${m.id}')">Keep ${_keepMach.days || 15} more days</button>` : ''}
-    ${adm ? `<button class="btn btn-ghost btn-sm" onclick="openMachOut('SEND','${m.id}')">Send to someone</button><button class="btn btn-danger btn-sm" onclick="openMachOut('SCRAP','${m.id}')">Scrap</button>` : '<span style="font-size:12px;color:var(--muted)">Send and Scrap are done by an admin.</span>'}</div>`;
-  else if (m.outKind === 'SENT_RETURNABLE') actions = `<div style="margin-top:14px"><button class="btn btn-primary btn-sm" onclick="machReturn('${m.id}')">${ic('undo-2')} Came back to the lab</button></div>`;
-  else if (m.archived && adm) actions = `<div style="margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="machRestore('${m.id}')">Restore to the active list</button></div>`;
-  const outRows = m.outKind ? row(m.outKind === 'SCRAPPED' ? 'Scrapped on' : 'Sent to', m.outKind === 'SCRAPPED' ? machFmt(m.outDate) : m.outTo + ' · ' + machFmt(m.outDate)) + (m.outKind === 'SENT_RETURNABLE' ? row('Back by', machFmt(m.returnBy)) : '') + row('Outward note', m.outNote) : '';
-  document.getElementById('machViewBody').innerHTML = `
-    ${photoBlock}<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px">${mBadgesHTML(m)}</div>
-    ${row('Serial / NVM', m.serial || 'None')}${row('LabStock ID', m.qrId)}${row('Location', m.location)}${row('Request ID', m.requestId)}
-    ${row('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : ''))}${row('Tested on', machFmt(m.testedOn))}${row('Tested by', m.status === 'TESTED' || m.status === 'TESTING' ? m.testedBy : '')}${row('Dispose by', machFmt(m.dueDate))}${outRows}${row('Notes', m.notes)}
-    ${purposeBlock}${statusBlock}${condBlock}${partsBlock}${actions}
-    <div style="margin-top:14px"><button class="btn btn-ghost btn-sm" onclick="printMachLabels(['${m.id}'])">${ic('printer')} Print QR label</button></div>
-    <div class="form-label" style="margin-top:14px">History</div><div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>`;
-  document.getElementById('machViewFoot').innerHTML = (adm ? `<button class="btn btn-ghost btn-full" onclick="openMachSheet('${m.id}')"><i data-ic="pencil"></i> Edit details</button><button class="btn btn-danger btn-full" onclick="deleteMach('${m.id}')"><i data-ic="trash-2"></i> Delete</button>` : '') + `<button class="btn btn-ghost btn-full" onclick="closeSheet('machViewSheet')">Close</button>`;
-  hydrateIcons(document.getElementById('machViewFoot'));
+  document.getElementById('machViewTitle').textContent = 'Machine';
+  const live = !m.archived && !m.outKind, out = m.outKind === 'SENT_RETURNABLE' && !m.archived;
+  const kv = (l, v) => v ? `<div class="mc-kv"><span>${l}</span><span>${_esc(v)}</span></div>` : '';
+  const photo = m.photoV > 0 ? `<img src="${machPhotoUrl(m)}" alt="" onerror="this.style.display='none'" style="width:100%;height:100%;object-fit:cover">` : ic('cpu');
+  const head = `<div class="mc-head"><div class="mc-th" style="width:56px;height:56px;flex-basis:56px">${photo}</div><div style="min-width:0"><div class="mc-nm" style="font-size:15px;white-space:normal">${_esc(m.name)}</div><div class="mc-sb">${_esc(m.qrId)}</div><div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m, true)}</div></div></div>`;
+  const tab = (k, l) => `<button type="button" class="mc-tab${_mvTab === k ? ' on' : ''}" onclick="setMvTab('${k}')">${l}</button>`;
+  const tabs = `<div class="mc-tabs">${tab('ov', 'Overview')}${tab('cond', 'Condition')}${tab('hist', 'History')}</div>`;
+  let body = '';
+  if (_mvTab === 'ov') {
+    const outRows = m.outKind ? kv(m.outKind === 'SCRAPPED' ? 'Scrapped on' : 'Sent to', m.outKind === 'SCRAPPED' ? machFmt(m.outDate) : m.outTo + ' · ' + machFmt(m.outDate)) + (m.outKind === 'SENT_RETURNABLE' ? kv('Back by', machFmt(m.returnBy)) : '') + kv('Outward note', m.outNote) : '';
+    const purpose = m.archived ? kv('Purpose', puText(m.purpose)) : `<div class="form-label">Purpose</div><div style="display:flex;gap:8px"><input class="form-input" id="machPurposeIn" list="mfPurposeList" placeholder="e.g. Benchmarking, Demo" value="${_esc(puText(m.purpose))}" maxlength="60" style="flex:1" autocomplete="off"><button class="btn btn-ghost btn-sm" onclick="machSavePurpose()">Save</button></div>`;
+    const photoRow = `<div class="mc-kv" style="align-items:center"><span>Photo</span><span style="display:flex;gap:8px"><label class="btn btn-ghost btn-sm" style="cursor:pointer">${m.photoV > 0 ? 'Change' : 'Add'}<input type="file" accept="image/*" style="display:none" onchange="machPhotoPick(event)"></label>${m.photoV > 0 ? '<button class="btn btn-ghost btn-sm" onclick="machPhotoRemove()">Remove</button>' : ''}</span></div>`;
+    body = purpose + kv('Serial / NVM', m.serial || 'None') + kv('Location', m.location) + kv('Request ID', m.requestId) + kv('Inward', machFmt(m.inwardDate) + (m.source === 'FORM' ? ' (Form)' : '')) + kv('Tested on', machFmt(m.testedOn)) + kv('Tested by', m.status === 'TESTED' || m.status === 'TESTING' ? m.testedBy : '') + kv('Dispose by', machFmt(m.dueDate)) + outRows + kv('Notes', m.notes) + (m.archived ? '' : photoRow);
+    machPurposeOptions();
+  } else if (_mvTab === 'cond') {
+    if (m.archived) body = '<div style="font-size:13px;color:var(--muted)">This machine is archived.</div>';
+    else {
+      const parts = (m.openParts || []).map(p => `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--border)">
+        <div style="flex:1"><div style="font-weight:700;font-size:13px">${_esc(p.part)}</div><div style="font-size:11px;color:var(--muted)">${_esc(p.note || '')}${p.outTo ? ' · to ' + _esc(p.outTo) : ''} · ${machFmt(p.outAt)}</div></div>
+        <button class="btn btn-ghost btn-sm" onclick="machPartBack(${p.id})">Back in</button></div>`).join('');
+      body = `<div class="form-label">Condition</div><div class="type-toggle"><button type="button" class="type-btn${machBad(m) ? '' : ' in-on'}" onclick="machSetCondition('GOOD')">Good (assembled)</button><button type="button" class="type-btn${machBad(m) ? ' in-on' : ''}" onclick="machSetCondition('BAD')">Bad (disassembled)</button></div>
+        <div class="form-label" style="margin-top:6px">Missing components</div>
+        ${parts || '<div style="font-size:12px;color:var(--muted)">None. All components are present.</div>'}
+        <div style="display:flex;gap:8px"><input class="form-input" id="machPartIn" list="machPartList" placeholder="Component, e.g. Pump" maxlength="60" style="flex:1" autocomplete="off">
+          <datalist id="machPartList">${machPartNames().map(p => `<option value="${_esc(p)}">`).join('')}</datalist>
+          <input class="form-input" id="machPartTo" placeholder="Taken to (optional)" maxlength="80" style="flex:1" autocomplete="off"></div>
+        <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark component missing</button>`;
+    }
+  } else body = '<div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>';
+  document.getElementById('machViewBody').innerHTML = head + tabs + body;
+  const main = live ? `<button class="btn btn-primary" style="flex:1" onclick="openMachStatus()">Change status</button>` : out ? `<button class="btn btn-primary" style="flex:1" onclick="machReturn('${m.id}')">${ic('undo-2')} Came back</button>` : '';
+  document.getElementById('machViewFoot').innerHTML = `<div style="display:flex;gap:8px">${main}<button class="btn btn-ghost" style="flex:${main ? '0 0 auto' : '1'}" onclick="openMachMore()">${ic('ellipsis')} More</button></div>`;
 }
 async function loadMachHistory(id) {
   try {
@@ -7785,8 +7846,8 @@ async function keepExport(fmt) {
 let _mfPhoto, _machShown = [], _qrMachine = null, _mfOpenNames = [];
 const machPhotoUrl = m => `${RAILWAY_URL}/api/mach-photo/${encodeURIComponent(m.id)}?v=${m.photoV || 0}`;
 const machThumb = m => m.photoV > 0
-  ? `<div class="row-icon info" style="overflow:hidden;padding:0"><img src="${machPhotoUrl(m)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('cpu')" style="width:100%;height:100%;object-fit:cover"></div>`
-  : `<div class="row-icon info">${ic('cpu')}</div>`;
+  ? `<div class="mc-th"><img src="${machPhotoUrl(m)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('cpu')" style="width:100%;height:100%;object-fit:cover"></div>`
+  : `<div class="mc-th">${ic('cpu')}</div>`;
 
 // ── photo while adding a machine ──
 function mfRenderPhoto() {
@@ -7861,6 +7922,33 @@ async function machSetCondition(c) {
     m.condition = r.condition; logAct(`Machine ${m.name}: condition → ${c === 'BAD' ? 'Bad (disassembled)' : 'Good (assembled)'}`); save();
     renderMachView(); renderMachineList(); loadMachHistory(m.id);
   } catch (e) { toast(e.message, 'err'); }
+}
+
+function machMoreDo(fn, sheet) { closeSheet(sheet || 'machMoreSheet'); setTimeout(fn, 280); }   // let the sheet close before the next one opens
+function openMachTools() { const b = document.getElementById('mtParts'); if (b) b.style.display = isAdmin() ? '' : 'none'; openSheet('machToolsSheet'); }
+function openMachStatus() {
+  const m = getMach(_machViewId); if (!m) return;
+  document.getElementById('machTestedBy').value = m.testedBy || machWho();
+  document.getElementById('machStatusList').innerHTML = Object.keys(M_ST).map(k => `<button type="button" class="mc-act${m.status === k ? ' on' : ''}" onclick="machPickStatus('${k}')">${M_ST[k]}${m.status === k ? ' (current)' : ''}</button>`).join('');
+  openSheet('machStatusSheet');
+}
+function machPickStatus(k) {
+  const m = getMach(_machViewId); closeSheet('machStatusSheet');
+  if (m && m.status !== k) setTimeout(() => machSetStatus(k), 280);
+}
+function openMachMore() {
+  const m = getMach(_machViewId); if (!m) return;
+  const adm = isAdmin(), live = !m.archived && !m.outKind;
+  const act = (icon, label, js, danger) => `<button type="button" class="mc-act${danger ? ' danger' : ''}" onclick="machMoreDo(function(){${js}})">${ic(icon)} ${label}</button>`;
+  const items = [];
+  if (!m.archived) items.push(act('qr-code', 'Print QR label', `printMachLabels(['${m.id}'])`));
+  if (live && m.status === 'TESTED') items.push(act('hourglass', 'Keep ' + (_keepMach.days || 15) + ' more days', `machKeep('${m.id}')`));
+  if (adm && !m.archived) items.push(act('pencil', 'Edit details', `openMachSheet('${m.id}')`));
+  if (adm && live) { items.push(act('share-2', 'Send to someone', `openMachOut('SEND','${m.id}')`)); items.push(act('ban', 'Scrap', `openMachOut('SCRAP','${m.id}')`, true)); }
+  if (adm && m.archived) items.push(act('undo-2', 'Restore to the active list', `machRestore('${m.id}')`));
+  if (adm) items.push(act('trash-2', 'Delete machine', `deleteMach('${m.id}')`, true));
+  document.getElementById('machMoreBody').innerHTML = items.length ? items.join('') : '<div style="font-size:13px;color:var(--muted)">No actions available.</div>';
+  openSheet('machMoreSheet');
 }
 
 function resetData() {
