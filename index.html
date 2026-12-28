@@ -657,8 +657,8 @@ select.form-input { cursor: pointer; }
   border-radius: 50%; animation: _spin .7s linear infinite;
 }
 
-#piPage{position:fixed;inset:0;z-index:150;background:var(--bg);display:none;flex-direction:column;transform:translateX(100%);transition:transform .3s cubic-bezier(.4,0,.2,1)}
-#piPage.open{display:flex;transform:translateX(0)}
+#piPage,#machPage{position:fixed;inset:0;z-index:150;background:var(--bg);display:none;flex-direction:column;transform:translateX(100%);transition:transform .3s cubic-bezier(.4,0,.2,1)}
+#piPage.open,#machPage.open{display:flex;transform:translateX(0)}
 /* ── PHASE A: easy clicks ── */
 button,.btn,.exp-chip,select,.nav-tab{touch-action:manipulation}
 .hdr-actions{display:flex;flex-wrap:wrap;gap:8px;width:100%}
@@ -1273,6 +1273,16 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <button class="btn-in" onclick="piPageMove('IN')">▲ IN</button>
     <button class="btn-out" onclick="piPageMove('OUT')">▼ OUT</button>
   </div>
+</div>
+
+<!-- Machine page (full page, same pattern as the Products item page) -->
+<div id="machPage">
+  <div class="product-topbar">
+    <div class="product-back" onclick="closeMachPage()">←</div>
+    <div style="flex:1;min-width:0;font-family:var(--display);font-size:16px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="machViewTitle">Machine</div>
+  </div>
+  <div class="product-scroll" id="machViewBody"></div>
+  <div class="product-action-bar" id="machViewFoot"></div>
 </div>
 
 <!-- Log detail page (phase D) -->
@@ -1916,18 +1926,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 </div>
 
 <!-- ══ MACHINES (Batch 1) ══ -->
-<div class="sheet-overlay" id="machViewSheet" onclick="sheetBgClose(event,'machViewSheet')">
-  <div class="sheet">
-    <div class="sheet-handle"></div>
-    <div class="sheet-hd">
-      <div class="sheet-title" id="machViewTitle">Machine</div>
-      <button class="sheet-close" onclick="closeSheet('machViewSheet')"><i data-ic="x"></i></button>
-    </div>
-    <div class="sheet-body" id="machViewBody"></div>
-    <div class="sheet-footer" id="machViewFoot"></div>
-  </div>
-</div>
-
 <div class="sheet-overlay" id="machSheet" onclick="sheetBgClose(event,'machSheet')">
   <div class="sheet">
     <div class="sheet-handle"></div>
@@ -3083,6 +3081,13 @@ window.addEventListener('popstate', function(e) {
     pp.classList.remove('open');
     setTimeout(() => { pp.style.display = 'none'; }, 300);
     _piPageId = null; _piPageHist = false;
+    return;
+  }
+  const mp = document.getElementById('machPage');
+  if (mp && mp.classList.contains('open')) {
+    mp.classList.remove('open');
+    setTimeout(() => { mp.style.display = 'none'; }, 300);
+    _machViewId = null; _machPageHist = false;
     return;
   }
   const productPage = document.getElementById('productPage');
@@ -7387,7 +7392,7 @@ async function syncMachines() {
 function machEnter() {   // called when the Machines pill is opened
   if (_machGid !== gid()) { _mach = []; _machGid = gid(); }
   renderMachineList(); loadMachPartNames();
-  syncMachines().then(ok => { if (ok && stockMode === 'machines') { renderMachineList(); if (document.getElementById('machViewSheet').classList.contains('open')) renderMachView(); } });
+  syncMachines().then(ok => { if (ok && stockMode === 'machines') { renderMachineList(); if (machPageOpen()) renderMachView(); } });
 }
 
 // One badge row: Status · Purpose · Condition
@@ -7441,16 +7446,31 @@ function renderMachineList() {
 function openMachView(id) {
   if (!getMach(id)) return;
   _machViewId = id;
-  if (!document.getElementById('machViewSheet').classList.contains('open')) _mvTab = 'ov';
+  if (!machPageOpen()) _mvTab = 'ov';
   renderMachView();
-  if (!document.getElementById('machViewSheet').classList.contains('open')) openSheet('machViewSheet');
+  if (!machPageOpen()) openMachPageEl();
   loadMachHistory(id);
 }
-let _mvTab = 'ov';
+let _mvTab = 'ov', _machPageHist = false;
+const machPageOpen = () => document.getElementById('machPage').classList.contains('open');
+function openMachPageEl() {
+  const page = document.getElementById('machPage'), wasOpen = page.classList.contains('open');
+  document.getElementById('machViewBody').scrollTop = 0;
+  page.style.display = 'flex';
+  requestAnimationFrame(() => page.classList.add('open'));
+  if (!wasOpen && !_machPageHist) { history.pushState({ nav: 'machpage' }, '', ''); _machPageHist = true; }
+}
+function closeMachPage() {
+  const page = document.getElementById('machPage');
+  page.classList.remove('open');
+  setTimeout(() => { page.style.display = 'none'; }, 300);
+  _machViewId = null;
+  if (_machPageHist) { _machPageHist = false; histBack(); }
+}
 function setMvTab(t) { _mvTab = t; renderMachView(); if (t === 'hist') loadMachHistory(_machViewId); }
 function renderMachView() {
-  const m = getMach(_machViewId); if (!m) { closeSheet('machViewSheet'); return; }
-  document.getElementById('machViewTitle').textContent = 'Machine';
+  const m = getMach(_machViewId); if (!m) { closeMachPage(); return; }
+  document.getElementById('machViewTitle').textContent = m.name;
   const live = !m.archived && !m.outKind, out = m.outKind === 'SENT_RETURNABLE' && !m.archived;
   const kv = (l, v) => v ? `<div class="mc-kv"><span>${l}</span><span>${_esc(v)}</span></div>` : '';
   const photo = m.photoV > 0 ? `<img src="${machPhotoUrl(m)}" alt="" onerror="this.style.display='none'" style="width:100%;height:100%;object-fit:cover">` : ic('cpu');
@@ -7479,9 +7499,9 @@ function renderMachView() {
         <button class="btn btn-ghost btn-sm" onclick="machPartOut()">Mark component missing</button>`;
     }
   } else body = '<div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>';
-  document.getElementById('machViewBody').innerHTML = head + tabs + body;
+  document.getElementById('machViewBody').innerHTML = `<div style="padding:16px;display:flex;flex-direction:column;gap:14px">${head}${tabs}${body}</div>`;
   const main = live ? `<button class="btn btn-primary" style="flex:1" onclick="openMachStatus()">Change status</button>` : out ? `<button class="btn btn-primary" style="flex:1" onclick="machReturn('${m.id}')">${ic('undo-2')} Came back</button>` : '';
-  document.getElementById('machViewFoot').innerHTML = `<div style="display:flex;gap:8px">${main}<button class="btn btn-ghost" style="flex:${main ? '0 0 auto' : '1'}" onclick="openMachMore()">${ic('ellipsis')} More</button></div>`;
+  document.getElementById('machViewFoot').innerHTML = `${main}<button class="btn btn-ghost" style="flex:${main ? '0 0 auto' : '1'}" onclick="openMachMore()">${ic('ellipsis')} More</button>`;
 }
 async function loadMachHistory(id) {
   try {
@@ -7524,7 +7544,7 @@ async function deleteMach(id) {
   try {
     await pApi('DELETE', `/api/machines/${encodeURIComponent(id)}?groupId=${encodeURIComponent(gid())}&adminEmail=${encodeURIComponent(S.user?.email || '')}`);
     _mach = _mach.filter(x => x.id !== id); logAct(`Machine deleted: ${m.name}`); save();
-    closeSheet('machViewSheet'); renderMachineList();
+    closeMachPage(); renderMachineList();
   } catch (e) { toast(e.message, 'err'); }
 }
 
@@ -7682,8 +7702,8 @@ async function machRefreshAll() {
   if (document.getElementById('keepSheet').classList.contains('open')) renderKeep();
   if (stockMode === 'machines' && curTab === 'inv') renderMachineList();
   if (_mFilter === 'ARCH') loadMachArchived();
-  if (document.getElementById('machViewSheet').classList.contains('open')) {
-    if (getMach(_machViewId)) { renderMachView(); loadMachHistory(_machViewId); } else closeSheet('machViewSheet');
+  if (machPageOpen()) {
+    if (getMach(_machViewId)) { renderMachView(); loadMachHistory(_machViewId); } else closeMachPage();
   }
 }
 
