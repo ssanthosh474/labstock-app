@@ -780,8 +780,6 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
         Sign in with Google
       </button>
       <div id="gSignInBtn" style="display:none"></div>
-      <div class="divider" style="margin:12px 0">or</div>
-      <button class="demo-btn" onclick="showEmailLogin()" style="font-size:14px"><i data-ic="mail"></i> Sign in with Email</button>
     </div>
 
     <!-- STEP 1B: Email login -->
@@ -2763,8 +2761,7 @@ function signInGoogle() {
   const CLIENT_ID = '629944900273-5ub8581429gkmg3b4uce1t41hfbpoat4.apps.googleusercontent.com';
 
   if (typeof google === 'undefined') {
-    toast('Google unavailable. Check connection.', 'err');
-    showEmailLogin();
+    toast('Google sign-in could not load. Check the connection, or open in Chrome or Safari.', 'err');
     return;
   }
 
@@ -2929,7 +2926,7 @@ function showApp() {
 function updateTopbar() {
   const u = S.user; if (!u) return;
   const av = document.getElementById('topbarAvatar');
-  if (u.picture) av.innerHTML = `<img src="${u.picture}">`;
+  if (u.picture) av.innerHTML = `<img src="${_esc(u.picture)}">`;
   else av.textContent = (u.name||u.email)[0].toUpperCase();
   const g = S.groups.find(g => g.id === S.activeGroupId);
   document.getElementById('topbarGroup').textContent = g ? g.name : 'No Group';
@@ -2999,7 +2996,7 @@ function openSheet(id) {
   if (id === 'txSheet') {
     _addFromLog = null;
     const sel = document.getElementById('txItem');
-    sel.innerHTML = '<option value="">Select item…</option>' + getItems().map(i => `<option value="${i.id}">${i.name} (${i.stock} ${i.unit})</option>`).join('');
+    sel.innerHTML = '<option value="">Select item…</option>' + getItems().map(i => `<option value="${i.id}">${_esc(i.name)} (${i.stock} ${_esc(i.unit)})</option>`).join('');
     document.getElementById('txDate').value = localDateStr();
     document.getElementById('txPerson').value = S.user?.name || '';
     document.getElementById('txItemSearch').value = '';
@@ -3116,17 +3113,17 @@ function renderGroupSheet() {
     return `
     <div style="background:${active?'var(--accent-bg)':'var(--surface2)'};border:1.5px solid ${active?'var(--accent-l)':'var(--border)'};border-radius:var(--r);padding:14px;transition:box-shadow .15s">
       <div style="display:flex;align-items:flex-start;gap:8px;margin-bottom:6px">
-        <div onclick="setGroup('${g.id}')" style="font-weight:700;font-size:15px;cursor:pointer;flex:1;line-height:1.3">
-          ${ic('flask-conical')} ${g.name}
+        <div onclick="setGroup('${_js(g.id)}')" style="font-weight:700;font-size:15px;cursor:pointer;flex:1;line-height:1.3">
+          ${ic('flask-conical')} ${_esc(g.name)}
           ${active?'<span class="badge bg-green" style="font-size:10px;margin-left:5px;vertical-align:middle">Active</span>':''}
         </div>
         ${isOwner?`<div style="display:flex;gap:6px;flex-shrink:0">
-          <button class="btn btn-ghost btn-xs" onclick="event.stopPropagation();showGroupForm('${g.id}')">${ic('pencil')}</button>
-          <button class="btn btn-danger btn-xs" onclick="event.stopPropagation();deleteGroup('${g.id}')">${ic('trash-2')}</button>
+          <button class="btn btn-ghost btn-xs" onclick="event.stopPropagation();showGroupForm('${_js(g.id)}')">${ic('pencil')}</button>
+          <button class="btn btn-danger btn-xs" onclick="event.stopPropagation();deleteGroup('${_js(g.id)}')">${ic('trash-2')}</button>
         </div>`:''}
       </div>
-      <div onclick="setGroup('${g.id}')" style="font-size:12px;color:var(--muted);cursor:pointer;margin-bottom:8px">
-        ${g.desc||'No description'} • ${count} member${count!==1?'s':''}
+      <div onclick="setGroup('${_js(g.id)}')" style="font-size:12px;color:var(--muted);cursor:pointer;margin-bottom:8px">
+        ${_esc(g.desc||'No description')} • ${count} member${count!==1?'s':''}
       </div>
     </div>`;
   }).join('');
@@ -3264,8 +3261,8 @@ function inboxCardHTML(e) {
     </div>
     <div style="font-size:12px;color:var(--text2);margin-top:8px;line-height:1.7">${meta.join(' · ')}${e.requestId ? '<br>Request ID: ' + _esc(e.requestId) : ''}${e.keepUntil ? '<br>' + (out ? 'Return by ' : 'Keep until ') + fmtDateShort(e.keepUntil) : ''}${e.remarks ? '<br>' + _esc(e.remarks) : ''}</div>
     <div style="display:flex;gap:8px;margin-top:10px">
-      <button class="btn btn-primary btn-sm" style="flex:1" onclick="acceptInbox('${e.id}')">${labInv ? (ic('package') + ' Add to stock') : (ic('check') + ' Accept')}</button>
-      <button class="btn btn-ghost btn-sm" onclick="dismissInbox('${e.id}')">Dismiss</button>
+      <button class="btn btn-primary btn-sm" style="flex:1" onclick="acceptInbox('${_js(e.id)}')">${labInv ? (ic('package') + ' Add to stock') : (ic('check') + ' Accept')}</button>
+      <button class="btn btn-ghost btn-sm" onclick="dismissInbox('${_js(e.id)}')">Dismiss</button>
     </div>
   </div>`;
 }
@@ -3571,8 +3568,8 @@ function keepCardHTML(e) {
     <div style="font-size:13px;font-weight:700;color:${col};margin-top:8px">${ic('hourglass')} ${tag}</div>
     <div style="font-size:12px;color:var(--text2);margin-top:6px;line-height:1.7">${meta.join(' · ')}${e.requestId ? '<br>Request ID: ' + _esc(e.requestId) : ''}${e.notes ? '<br>' + _esc(e.notes) : ''}</div>
     <div style="display:flex;gap:8px;margin-top:10px">
-      <button class="btn btn-primary btn-sm" style="flex:1" onclick="closeKeep('${e.id}','RETURNED')">${out ? (ic('undo-2') + ' Came back') : (ic('undo-2') + ' Returned')}</button>
-      <button class="btn btn-ghost btn-sm" style="flex:1" onclick="closeKeep('${e.id}','DISPOSED')">${out ? (ic('x') + ' Not returning') : (ic('trash-2') + ' Disposed')}</button>
+      <button class="btn btn-primary btn-sm" style="flex:1" onclick="closeKeep('${_js(e.id)}','RETURNED')">${out ? (ic('undo-2') + ' Came back') : (ic('undo-2') + ' Returned')}</button>
+      <button class="btn btn-ghost btn-sm" style="flex:1" onclick="closeKeep('${_js(e.id)}','DISPOSED')">${out ? (ic('x') + ' Not returning') : (ic('trash-2') + ' Disposed')}</button>
     </div>
   </div>`;
 }
@@ -3655,7 +3652,7 @@ function openInboxStock(id) {
   const ms = inboxMatches(e.material);
   document.getElementById('isMatches').innerHTML = ms.length
     ? '<div class="form-label">Add to an existing item</div>' +
-      ms.map(i => `<button class="btn btn-ghost btn-full" style="justify-content:space-between;gap:10px" onclick="isPickExisting('${i.id}')"><span style="text-align:left">${_esc(i.name)}</span><span style="font-family:var(--mono);font-size:12px;color:var(--muted);flex-shrink:0">${i.stock} ${_esc(i.unit)}</span></button>`).join('') +
+      ms.map(i => `<button class="btn btn-ghost btn-full" style="justify-content:space-between;gap:10px" onclick="isPickExisting('${_js(i.id)}')"><span style="text-align:left">${_esc(i.name)}</span><span style="font-family:var(--mono);font-size:12px;color:var(--muted);flex-shrink:0">${i.stock} ${_esc(i.unit)}</span></button>`).join('') +
       '<button class="btn btn-ghost btn-full" id="isNewBtn" onclick="isShowNew()">🆕 Create a new item instead</button>'
     : '';
   fillIsTax();
@@ -3978,13 +3975,13 @@ function _renderMembersList(el) {
       <div style="width:40px;height:40px;border-radius:50%;background:${isAdmMem?'var(--accent)':'#888'};display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:15px;flex-shrink:0">${init}</div>
       <div style="flex:1;min-width:0">
         <div style="font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-          ${m.name||m.email.split('@')[0]}
+          ${_esc(m.name||m.email.split('@')[0])}
           ${isSelf?'<span class="badge bg-gray" style="font-size:9px">You</span>':''}
           <span class="badge ${isAdmMem?'bg-green':'bg-gray'}" style="font-size:9px">${effectiveRole}</span>
         </div>
-        <div style="font-size:12px;color:var(--muted);margin-top:2px;word-break:break-all">${m.email}</div>
+        <div style="font-size:12px;color:var(--muted);margin-top:2px;word-break:break-all">${_esc(m.email)}</div>
         </div>
-      ${canEdit ? `<button class="btn btn-ghost btn-sm" onclick="openMemberMenu('${m.id}')" style="flex-shrink:0;padding:0 10px">${ic('ellipsis')}</button>` : ''}
+      ${canEdit ? `<button class="btn btn-ghost btn-sm" onclick="openMemberMenu('${_js(m.id)}')" style="flex-shrink:0;padding:0 10px">${ic('ellipsis')}</button>` : ''}
     </div>`;
   }).join('');
 }
@@ -4016,14 +4013,14 @@ async function renderPendingSheet() {
   }
   el.innerHTML = pending.map(p => `
     <div class="member-row" style="align-items:flex-start;padding:14px 16px">
-      <div class="m-av" style="background:var(--warn);margin-top:2px">${(p.name||p.email)[0].toUpperCase()}</div>
+      <div class="m-av" style="background:var(--warn);margin-top:2px">${_esc((p.name||p.email)[0].toUpperCase())}</div>
       <div class="m-info" style="flex:1">
-        <div class="m-name">${p.name||'Unknown'}</div>
-        <div class="m-email">${p.email}</div>
-        <div style="font-size:11px;color:var(--muted);margin-top:3px">Invited ${new Date(p.created).toLocaleDateString()} • ${p.role}</div>
+        <div class="m-name">${_esc(p.name||'Unknown')}</div>
+        <div class="m-email">${_esc(p.email)}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:3px">Invited ${new Date(p.created).toLocaleDateString()} • ${_esc(p.role)}</div>
         <div style="display:flex;gap:8px;margin-top:8px">
-          <button onclick="resendInvite('${p.id}')" class="btn btn-ghost btn-sm" style="font-size:11px;padding:5px 10px">${ic('link')} Resend Link</button>
-          <button onclick="cancelInvite('${p.id}')" class="btn btn-danger btn-sm" style="font-size:11px;padding:5px 10px">${ic('x')} Cancel</button>
+          <button onclick="resendInvite('${_js(p.id)}')" class="btn btn-ghost btn-sm" style="font-size:11px;padding:5px 10px">${ic('link')} Resend Link</button>
+          <button onclick="cancelInvite('${_js(p.id)}')" class="btn btn-danger btn-sm" style="font-size:11px;padding:5px 10px">${ic('x')} Cancel</button>
         </div>
       </div>
       <span class="badge bg-warn">pending</span>
@@ -4212,14 +4209,14 @@ function populateTaxSelects() {
   if (catSel) {
     const cur = catSel.value;
     catSel.innerHTML = '<option value="">Select category…</option>' +
-      getTaxonomyValues('category').map(v => `<option value="${v}">${v}</option>`).join('') +
+      getTaxonomyValues('category').map(v => `<option value="${_esc(v)}">${_esc(v)}</option>`).join('') +
       '<option value="__new__">+ Add new category…</option>';
     if (cur && cur !== '__new__') catSel.value = cur;
   }
   if (unitSel) {
     const cur = unitSel.value;
     unitSel.innerHTML = '<option value="">Select unit…</option>' +
-      getTaxonomyValues('unit').map(v => `<option value="${v}">${v}</option>`).join('') +
+      getTaxonomyValues('unit').map(v => `<option value="${_esc(v)}">${_esc(v)}</option>`).join('') +
       '<option value="__new__">+ Add new unit…</option>';
     if (cur && cur !== '__new__') unitSel.value = cur;
   }
@@ -4269,14 +4266,14 @@ function renderTaxonomyManage() {
   }
   el.innerHTML = values.map(v => {
     const count = getItems().filter(i => i[field] === v).length;
-    const safe = v.replace(/'/g, "\\'");
+    const safe = v;
     return `<div style="display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:10px 12px">
       <div style="flex:1;min-width:0">
-        <div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${v}</div>
+        <div style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(v)}</div>
         <div style="font-size:11px;color:var(--muted)">${count} item${count!==1?'s':''}</div>
       </div>
-      <button onclick="renameTaxonomyValue('${safe}')" style="padding:6px 10px;border-radius:6px;border:1.5px solid var(--border);background:var(--surface);font-size:12px;cursor:pointer;flex-shrink:0">${ic('pencil')}</button>
-      <button onclick="deleteTaxonomyValue('${safe}')" style="padding:6px 10px;border-radius:6px;border:1.5px solid var(--danger);color:var(--danger);background:transparent;font-size:12px;cursor:pointer;flex-shrink:0">${ic('trash-2')}</button>
+      <button onclick="renameTaxonomyValue('${_js(safe)}')" style="padding:6px 10px;border-radius:6px;border:1.5px solid var(--border);background:var(--surface);font-size:12px;cursor:pointer;flex-shrink:0">${ic('pencil')}</button>
+      <button onclick="deleteTaxonomyValue('${_js(safe)}')" style="padding:6px 10px;border-radius:6px;border:1.5px solid var(--danger);color:var(--danger);background:transparent;font-size:12px;cursor:pointer;flex-shrink:0">${ic('trash-2')}</button>
     </div>`;
   }).join('');
 }
@@ -4617,7 +4614,7 @@ function renderInv() {
   if (catSel) {
     const cats = [...new Set(getItems().map(i => i.category))].sort();
     const cur = catSel.value;
-    catSel.innerHTML = '<option value="">All Categories</option>' + cats.map(c => `<option value="${c}" ${c===cur?'selected':''}>${c}</option>`).join('');
+    catSel.innerHTML = '<option value="">All Categories</option>' + cats.map(c => `<option value="${_esc(c)}" ${c===cur?'selected':''}>${_esc(c)}</option>`).join('');
   }
 
   if (stockViewMode === 'grid') { renderGridView(q); return; }
@@ -4667,13 +4664,13 @@ function itemPhotoUrl(item) {
 function itemIconHTML(item, low) {
   const u = itemPhotoUrl(item);
   return u
-    ? `<div class="row-icon ${low?'warn':'in'}" style="overflow:hidden;padding:0"><img src="${u}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('${low?'triangle-alert':'package'}')" style="width:100%;height:100%;object-fit:cover"></div>`
+    ? `<div class="row-icon ${low?'warn':'in'}" style="overflow:hidden;padding:0"><img src="${u}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('${_js(low?'triangle-alert':'package')}')" style="width:100%;height:100%;object-fit:cover"></div>`
     : `<div class="row-icon ${low?'warn':'in'}">${low?ic('triangle-alert'):ic('package')}</div>`;
 }
 function itemTileIconHTML(item, low) {
   const u = itemPhotoUrl(item);
   return u
-    ? `<div style="width:56px;height:56px;border-radius:12px;overflow:hidden;background:var(--surface2)"><img src="${u}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('${low?'triangle-alert':'package'}')" style="width:100%;height:100%;object-fit:cover"></div>`
+    ? `<div style="width:56px;height:56px;border-radius:12px;overflow:hidden;background:var(--surface2)"><img src="${u}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('${_js(low?'triangle-alert':'package')}')" style="width:100%;height:100%;object-fit:cover"></div>`
     : `<div style="font-size:20px">${low?ic('triangle-alert'):ic('package')}</div>`;
 }
 function setPhotoIdx(name, ver) {
@@ -4709,13 +4706,13 @@ function itemRowHTML(item, extra) {
     const txt = dLeft < 0 ? `${-dLeft}d ago` : dLeft === 0 ? 'today' : `${dLeft}d`;
     expLine = `<div class="row-sub" style="color:${col};font-weight:600">${ic('hourglass')} ${fmtDateShort(item.expiry)} · ${txt}</div>`;
   }
-  return `<div class="list-row" onclick="openProductPage('${item.id}')" style="cursor:pointer">
+  return `<div class="list-row" onclick="openProductPage('${_js(item.id)}')" style="cursor:pointer">
       ${itemIconHTML(item, low)}
       <div class="row-body">
-        <div class="row-title">${item.name} ${badge}</div>
+        <div class="row-title">${_esc(item.name)} ${badge}</div>
         ${expLine}${extra || ''}
       </div>
-      <div class="row-right"><div class="row-val" style="font-size:16px;color:${low ? 'var(--danger)' : 'var(--text)'}">${item.stock} <span style="font-size:11px;font-weight:400;color:var(--muted)">${item.unit}</span></div></div>
+      <div class="row-right"><div class="row-val" style="font-size:16px;color:${low ? 'var(--danger)' : 'var(--text)'}">${item.stock} <span style="font-size:11px;font-weight:400;color:var(--muted)">${_esc(item.unit)}</span></div></div>
       <span style="color:var(--muted);font-size:20px">›</span>
     </div>`;
 }
@@ -4760,10 +4757,10 @@ function renderGridView(q) {
     if (!cats.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('folder') + '</div><p>No items yet.</p></div>'); return; }
     el.innerHTML = `<div class="tile-grid">` + cats.map(c => {
       const d = counts[c];
-      const safe = c.replace(/'/g, "\\'");
-      return `<div class="category-tile" onclick="openGridCategory('${safe}')">
+      const safe = c;
+      return `<div class="category-tile" onclick="openGridCategory('${_js(safe)}')">
         <div style="font-size:24px;margin-bottom:6px">${ic('folder')}</div>
-        <div style="font-weight:700;font-size:14px;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${c}</div>
+        <div style="font-weight:700;font-size:14px;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(c)}</div>
         <div style="font-size:12px;color:var(--muted)">${d.total} item${d.total!==1?'s':''}${d.low?` &bull; <span style="color:var(--danger);font-weight:600">${d.low} low</span>`:''}</div>
       </div>`;
     }).join('') + `</div>`;
@@ -4780,10 +4777,10 @@ function itemGridCardHTML(item) {
   const low = item.stock <= item.minStock;
   const watch = item.stock <= item.minStock * 1.5;
   const color = low ? 'var(--danger)' : watch ? 'var(--warn)' : 'var(--accent-l)';
-  return `<div class="category-tile" onclick="openProductPage('${item.id}')">
+  return `<div class="category-tile" onclick="openProductPage('${_js(item.id)}')">
     <div style="margin-bottom:6px">${itemTileIconHTML(item, low)}</div>
-    <div style="font-weight:700;font-size:13px;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.name}</div>
-    <div style="font-size:12px;font-weight:700;color:${color}">${item.stock} ${item.unit}</div>
+    <div style="font-weight:700;font-size:13px;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(item.name)}</div>
+    <div style="font-size:12px;font-weight:700;color:${color}">${item.stock} ${_esc(item.unit)}</div>
   </div>`;
 }
 
@@ -4862,16 +4859,16 @@ function renderLocationList() {
   if (title) title.textContent = `${locs.length} Location${locs.length!==1?'s':''}`;
   updateLocPrintAllBtn();
   const nl = noLocationItems();
-  const noRow = (nl.length && (!q || 'items without location'.includes(q))) ? `<div class="list-row" style="cursor:pointer" onclick="openLocationView('${NO_LOC}')">
+  const noRow = (nl.length && (!q || 'items without location'.includes(q))) ? `<div class="list-row" style="cursor:pointer" onclick="openLocationView('${_js(NO_LOC)}')">
       <div class="row-icon warn">${ic('triangle-alert')}</div>
       <div class="row-body"><div class="row-title">Items without location</div><div class="row-sub">${nl.length} item${nl.length !== 1 ? 's' : ''} · tap to assign</div></div>
       <span style="color:var(--muted);font-size:20px">›</span>
     </div>` : '';
   if (!locs.length && !noRow) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('map-pin') + '</div><p>No locations found.</p></div>'); return; }
-  el.innerHTML = noRow + locs.map(l => `<div class="list-row" style="cursor:pointer" onclick="openLocationView('${l.key.replace(/'/g,"\\'")}')">
+  el.innerHTML = noRow + locs.map(l => `<div class="list-row" style="cursor:pointer" onclick="openLocationView('${_js(l.key)}')">
       <div class="row-icon info">${ic('map-pin')}</div>
       <div class="row-body">
-        <div class="row-title">${l.label}</div>
+        <div class="row-title">${_esc(l.label)}</div>
         <div class="row-sub">${l.count} item${l.count!==1?'s':''}</div>
       </div>
       <span style="color:var(--muted);font-size:20px">›</span>
@@ -4889,7 +4886,7 @@ function openNoLocationView() {
   if (title) title.innerHTML = `<span onclick="backToLocationList()" style="cursor:pointer;color:var(--accent)">← Locations</span> &nbsp;·&nbsp; ${ic('triangle-alert')} Items without location`;
   updateLocPrintAllBtn();
   if (!items.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('map-pin') + '</div><p>Every item has a location.</p></div>'); return; }
-  el.innerHTML = items.map(i => itemRowHTML(i, `<div style="margin-top:6px"><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();openSetLocation('${i.id}')">${ic('map-pin')} Set location</button></div>`)).join('');
+  el.innerHTML = items.map(i => itemRowHTML(i, `<div style="margin-top:6px"><button class="btn btn-ghost btn-sm" onclick="event.stopPropagation();openSetLocation('${_js(i.id)}')">${ic('map-pin')} Set location</button></div>`)).join('');
 }
 function openLocationView(key) {
   if (key === NO_LOC) { openNoLocationView(); return; }
@@ -4901,7 +4898,7 @@ function openLocationView(key) {
   const items = getItems().filter(i => (i.location||'').trim().toLowerCase() === key);
   const el = document.getElementById('invList');
   const title = document.getElementById('invCountTitle');
-  if (title) title.innerHTML = `<span onclick="backToLocationList()" style="cursor:pointer;color:var(--accent)">← Locations</span> &nbsp;·&nbsp; ${ic('map-pin')} ${label} <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:2px 8px" onclick="openLocationQR('${key.replace(/'/g,"\\'")}','${label.replace(/'/g,"\\'")}')">${ic('qr-code')} QR</button>${isAdmin() ? ` <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:2px 8px" onclick="renameLocation()">${ic('pencil')} Rename</button>` : ''}${isAdmin() && !items.length ? ` <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:2px 8px;color:var(--danger)" onclick="deleteLocation()">${ic('trash-2')} Delete</button>` : ''}`;
+  if (title) title.innerHTML = `<span onclick="backToLocationList()" style="cursor:pointer;color:var(--accent)">← Locations</span> &nbsp;·&nbsp; ${ic('map-pin')} ${_esc(label)} <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:2px 8px" onclick="openLocationQR('${_js(key)}','${_js(label)}')">${ic('qr-code')} QR</button>${isAdmin() ? ` <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:2px 8px" onclick="renameLocation()">${ic('pencil')} Rename</button>` : ''}${isAdmin() && !items.length ? ` <button class="btn btn-ghost btn-sm" style="margin-left:6px;padding:2px 8px;color:var(--danger)" onclick="deleteLocation()">${ic('trash-2')} Delete</button>` : ''}`;
   updateLocPrintAllBtn();
   if (!items.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('package') + '</div><p>No items at this location.</p></div>'); return; }
   el.innerHTML = items.map(i => itemRowHTML(i)).join('');
@@ -5036,12 +5033,12 @@ function renderXg() {
     list.slice(0, 8).forEach(x => {
       if (stockMode === 'items') {
         const low = Number(x.stock) <= Number(x.minStock ?? 10);
-        rowsHTML.push(`<div class="list-row" style="cursor:pointer" onclick="xgOpenItem('${g.id}','${x.id}')">
+        rowsHTML.push(`<div class="list-row" style="cursor:pointer" onclick="xgOpenItem('${_js(g.id)}','${_js(x.id)}')">
           <div class="row-icon ${low ? 'warn' : 'in'}">${low ? ic('triangle-alert') : ic('package')}</div>
           <div class="row-body"><div class="row-title">${_esc(x.name)} ${low ? '<span class="badge bg-red">LOW</span>' : ''}</div><div class="row-sub">${_esc(x.category || '')}${x.location ? ' · ' + _esc(x.location) : ''}</div></div>
           <div class="row-right"><div class="row-val" style="font-size:16px;color:${low ? 'var(--danger)' : 'var(--text)'}">${x.stock} <span style="font-size:11px;font-weight:400;color:var(--muted)">${_esc(x.unit || '')}</span></div></div><span style="color:var(--muted);font-size:20px">›</span></div>`);
       } else {
-        rowsHTML.push(`<div class="list-row" style="cursor:pointer" onclick="xgOpenProduct('${g.id}','${x.id}')">
+        rowsHTML.push(`<div class="list-row" style="cursor:pointer" onclick="xgOpenProduct('${_js(g.id)}','${_js(x.id)}')">
           <div class="row-icon info">${ic('puzzle')}</div>
           <div class="row-body"><div class="row-title">${_esc(x.name)}</div><div class="row-sub">${x.items.length} item${x.items.length !== 1 ? 's' : ''}</div><div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${prodBadgesHTML(x)}</div></div><span style="color:var(--muted);font-size:20px">›</span></div>`);
       }
@@ -5197,11 +5194,11 @@ function renderProductList() {
   updateLocPrintAllBtn();
   if (!ps.length) {
     const msg = q ? 'No products match.' : 'No products yet.' + (isAdmin() ? '<br>Tap + Product to create one.' : '');
-    el.innerHTML = `<div class="empty"><div class="empty-icon">${ic('puzzle')}</div><p>${msg}</p></div>`;
+    el.innerHTML = `<div class="empty"><div class="empty-icon">${ic('puzzle')}</div><p>${_esc(msg)}</p></div>`;
     return;
   }
   if (prodViewMode === 'grid') { el.innerHTML = '<div class="tile-grid" style="padding:10px">' + ps.map(productCardHTML).join('') + '</div>'; return; }
-  el.innerHTML = ps.map(p => `<div class="list-row" style="cursor:pointer;${prodBad(p) ? 'background:var(--danger-bg);border-left:4px solid var(--danger)' : ''}" onclick="openProductView('${p.id}')">
+  el.innerHTML = ps.map(p => `<div class="list-row" style="cursor:pointer;${prodBad(p) ? 'background:var(--danger-bg);border-left:4px solid var(--danger)' : ''}" onclick="openProductView('${_js(p.id)}')">
       <div class="row-icon info"${p.photoV > 0 ? ' style="overflow:hidden;padding:0"' : ''}>${p.photoV > 0 ? `<img src="${prPhotoUrl(p)}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('puzzle')" style="width:100%;height:100%;object-fit:cover">` : ic('puzzle')}</div>
       <div class="row-body"><div class="row-title">${_esc(p.name)}</div><div class="row-sub">${p.items.length} item${p.items.length !== 1 ? 's' : ''}</div><div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${prodBadgesHTML(p)}</div>${p.takenBy ? `<div class="row-sub" style="color:var(--danger)">taken by ${_esc(p.takenBy)}</div>` : ''}</div>
       <span style="color:var(--muted);font-size:20px">›</span>
@@ -5214,15 +5211,15 @@ function productItemRowHTML(pi) {
   const thumb = pi.photoV > 0
     ? `<img src="${piPhotoUrl(pi)}" loading="lazy" alt="" style="width:100%;height:100%;object-fit:cover">`
     : ic('package');
-  return `<div class="list-row" onclick="openPIPage('${pi.id}')" style="cursor:pointer">
+  return `<div class="list-row" onclick="openPIPage('${_js(pi.id)}')" style="cursor:pointer">
     <div class="row-icon in" style="width:52px;height:52px;overflow:hidden;font-size:22px">${thumb}</div>
     <div class="row-body">
       <div class="row-title">${_esc(pi.name)}</div>
       <div class="row-val in" style="font-size:16px;margin-top:2px">${pi.qty}</div>
     </div>
     <div style="display:flex;gap:8px;flex-shrink:0">
-      <button class="btn btn-sm" style="background:var(--accent-bg);color:var(--accent);padding:0 12px;min-width:56px;min-height:44px" onclick="event.stopPropagation();openPIMove('${pi.id}','IN')">▲ IN</button>
-      ${canOut ? `<button class="btn btn-sm" style="background:var(--danger-bg);color:var(--danger);padding:0 12px;min-width:56px;min-height:44px" onclick="event.stopPropagation();openPIMove('${pi.id}','OUT')">▼ OUT</button>` : ''}
+      <button class="btn btn-sm" style="background:var(--accent-bg);color:var(--accent);padding:0 12px;min-width:56px;min-height:44px" onclick="event.stopPropagation();openPIMove('${_js(pi.id)}','IN')">▲ IN</button>
+      ${canOut ? `<button class="btn btn-sm" style="background:var(--danger-bg);color:var(--danger);padding:0 12px;min-width:56px;min-height:44px" onclick="event.stopPropagation();openPIMove('${_js(pi.id)}','OUT')">▼ OUT</button>` : ''}
     </div>
   </div>`;
 }
@@ -5551,7 +5548,7 @@ function renderPIPage(pi) {
   document.getElementById('piPageDel').style.display = adm ? '' : 'none';
   const recHtml = rec.length ? rec.map(t => {
     const isIn = t.type === 'IN';
-    return `<div class="list-row" onclick="openLogPage('${t.id}')" style="cursor:pointer">
+    return `<div class="list-row" onclick="openLogPage('${_js(t.id)}')" style="cursor:pointer">
       <div class="row-icon ${isIn ? 'in' : 'out'}">${isIn ? ic('package') : ic('arrow-down')}</div>
       <div class="row-body"><div class="row-title">${isIn ? '▲ Inward' : '▼ Outward'}: ${t.qty}</div><div class="row-sub">${t.date || 'Today'} • ${isIn ? 'From' : 'By'}: ${_esc(t.person || 'Unknown')}</div></div>
       <div class="row-val ${isIn ? 'in' : 'out'}">${isIn ? '+' : '−'}${t.qty}</div>
@@ -5625,7 +5622,7 @@ function toggleProdView() {
 }
 function prodTileHTML(onclick, imgUrl, fallbackIcon, name, sub, subStyle, extraStyle, badges) {
   const img = imgUrl
-    ? `<img src="${imgUrl}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('${fallbackIcon}')" style="width:100%;height:100%;object-fit:cover">`
+    ? `<img src="${imgUrl}" loading="lazy" alt="" onerror="this.parentNode.innerHTML=ic('${_js(fallbackIcon)}')" style="width:100%;height:100%;object-fit:cover">`
     : ic(fallbackIcon);
   return `<div class="category-tile" onclick="${onclick}" style="padding:0;overflow:hidden;${extraStyle || ''}">
     <div style="aspect-ratio:1/1;background:var(--surface2);display:flex;align-items:center;justify-content:center;font-size:40px;color:var(--muted);overflow:hidden">${img}</div>
@@ -5633,10 +5630,10 @@ function prodTileHTML(onclick, imgUrl, fallbackIcon, name, sub, subStyle, extraS
   </div>`;
 }
 function productCardHTML(p) {
-  return prodTileHTML(`openProductView('${p.id}')`, p.photoV > 0 ? prPhotoUrl(p) : '', 'puzzle', p.name, p.items.length + ' item' + (p.items.length !== 1 ? 's' : ''), 'color:var(--muted)', prodHiStyle(p), prodBadgesHTML(p));
+  return prodTileHTML(`openProductView('${_js(p.id)}')`, p.photoV > 0 ? prPhotoUrl(p) : '', 'puzzle', p.name, p.items.length + ' item' + (p.items.length !== 1 ? 's' : ''), 'color:var(--muted)', prodHiStyle(p), prodBadgesHTML(p));
 }
 function productItemCardHTML(pi) {
-  return prodTileHTML(`openPIPage('${pi.id}')`, pi.photoV > 0 ? piPhotoUrl(pi) : '', 'package', pi.name, String(pi.qty), 'font-weight:700;color:var(--accent)');
+  return prodTileHTML(`openPIPage('${_js(pi.id)}')`, pi.photoV > 0 ? piPhotoUrl(pi) : '', 'package', pi.name, String(pi.qty), 'font-weight:700;color:var(--accent)');
 }
 function openProdExport() {
   if (!isAdmin()) { toast('Admin only', 'err'); return; }
@@ -5661,7 +5658,7 @@ function renderBomSheet() {
   const all = prods().sort((a, b) => a.name.localeCompare(b.name));
   _bomSel = _bomSel.filter(id => all.some(p => p.id === id));
   document.getElementById('bomChips').innerHTML = `<button type="button" class="exp-chip${_bomSel.length ? '' : ' on'}" onclick="toggleBomProd('')">All</button>` +
-    all.map(p => `<button type="button" class="exp-chip${_bomSel.includes(p.id) ? ' on' : ''}" onclick="toggleBomProd('${p.id}')">${_esc(p.name)}</button>`).join('');
+    all.map(p => `<button type="button" class="exp-chip${_bomSel.includes(p.id) ? ' on' : ''}" onclick="toggleBomProd('${_js(p.id)}')">${_esc(p.name)}</button>`).join('');
   const n = bomProducts().length, m = bomRows().length;
   document.getElementById('bomSummary').innerHTML = `<strong>${m} item${m !== 1 ? 's' : ''}</strong> in ${n} product${n !== 1 ? 's' : ''} will be exported<br>Columns: Product, Item, Qty, Note (same as the Products bulk upload).`;
 }
@@ -5767,10 +5764,10 @@ function renderTxItemResults() {
 
   let html = items.slice(0, 30).map(i => {
     const low = i.stock <= i.minStock;
-    return `<div class="list-row" style="padding:10px 12px;cursor:pointer" onmousedown="selectTxItem('${i.id}')">
+    return `<div class="list-row" style="padding:10px 12px;cursor:pointer" onmousedown="selectTxItem('${_js(i.id)}')">
       <div class="row-body">
-        <div class="row-title" style="font-size:13px">${i.name}</div>
-        <div class="row-sub">${i.stock} ${i.unit}${low?(' ' + ic('triangle-alert')):''} • ${i.category}</div>
+        <div class="row-title" style="font-size:13px">${_esc(i.name)}</div>
+        <div class="row-sub">${i.stock} ${_esc(i.unit)}${low?(' ' + ic('triangle-alert')):''} • ${_esc(i.category)}</div>
       </div>
     </div>`;
   }).join('');
@@ -5778,15 +5775,15 @@ function renderTxItemResults() {
   if (q) {
     const exact = items.some(i => i.name.toLowerCase() === q);
     if (!exact) {
-      const safe = raw.trim().replace(/'/g, "\\'");
+      const safe = raw.trim();
       if (txLogOnlyState) {
-        html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--text2);font-weight:700" onmousedown="selectFreeformLogItem('${safe}')">
+        html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--text2);font-weight:700" onmousedown="selectFreeformLogItem('${_js(safe)}')">
           ${ic('file-text')} Log "${raw.trim()}" — not in current stock
         </div>`;
       } else if (other) {
         html += "<div style='padding:10px 12px;font-size:12px;color:var(--muted)'>Not in this group's stock. Switch to that group to add new items.</div>";
       } else {
-        html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--accent);font-weight:700" onmousedown="addNewItemFromTx('${safe}')">
+        html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--accent);font-weight:700" onmousedown="addNewItemFromTx('${_js(safe)}')">
           + Add "${raw.trim()}" as new item
         </div>`;
       }
@@ -6014,7 +6011,9 @@ function kpiOpenLog(type) {
 }
 function clearLogKpiFilter() { clearLogFilters(true); }
 
-function _esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function _esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// For a value inside onclick="f('...')": _esc() is not enough there, so escape everything that is not a plain letter, digit or space
+function _js(s) { return String(s).replace(/[^\w ]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')); }
 
 // Local-date bounds (YYYY-MM-DD, inclusive). '' = open-ended.
 function logRangeBounds() {
@@ -6233,8 +6232,8 @@ function renderLog() {
   el.innerHTML = loadingRow + txs.map(t => {
     const isIn = t.type==='IN';
     const sel = _selectedTx.has(t.id);
-    return `<div class="list-row${sel?' selected':''}" data-tx="${t.id}" style="${sel?'background:var(--accent-bg);':''}gap:10px;-webkit-touch-callout:none" onclick="logRowTap('${t.id}')">
-      ${hasSel?`<input type="checkbox" onclick="event.stopPropagation();logToggleRow('${t.id}')" ${sel?'checked':''} style="accent-color:var(--accent);width:22px;height:22px;flex-shrink:0">`:''}
+    return `<div class="list-row${sel?' selected':''}" data-tx="${t.id}" style="${sel?'background:var(--accent-bg);':''}gap:10px;-webkit-touch-callout:none" onclick="logRowTap('${_js(t.id)}')">
+      ${hasSel?`<input type="checkbox" onclick="event.stopPropagation();logToggleRow('${_js(t.id)}')" ${sel?'checked':''} style="accent-color:var(--accent);width:22px;height:22px;flex-shrink:0">`:''}
       <div class="row-icon ${t.source==='LOG_ONLY'?'':(isIn?'in':'out')}" style="flex-shrink:0${t.source==='LOG_ONLY'?';background:var(--surface2)':''}">${t.source==='LOG_ONLY'?ic('file-text'):(isIn?ic('package'):ic('arrow-down'))}</div>
       <div class="row-body">
         <div class="row-title"${t.details&&t.details.undone?' style="text-decoration:line-through;color:var(--muted)"':''}>${_esc(t.itemName||t.name||'Unknown')}${t.source==='LOG_ONLY'?' <span class="badge bg-gray">LOG</span>':''}${t.details&&t.details.undone?' <span class="badge bg-gray">UNDONE</span>':''}</div>
@@ -6452,7 +6451,7 @@ function renderLogPage(t) {
     act += `<button class="btn btn-primary btn-full" onclick="logPageAddStock()">${ic('plus')} Add to stock</button>`;
     act += `<button class="btn btn-ghost btn-full" onclick="logPageMarkAdded()">${ic('check')} Mark as added (no stock change)</button>`;
   }
-  if (item) act += `<button class="btn btn-ghost btn-full" onclick="logPageOpenItem('${item.id}')">${ic('package')} Open item</button>`;
+  if (item) act += `<button class="btn btn-ghost btn-full" onclick="logPageOpenItem('${_js(item.id)}')">${ic('package')} Open item</button>`;
   if (t._serverId && canUndoRow(txAsRow(t))) {
     act += `<button class="btn btn-primary btn-full" onclick="logPageUndo('one')">${ic('undo-2')} Undo (reverse the stock change)</button>`;
     if (d.batch) act += `<button class="btn btn-ghost btn-full" onclick="logPageUndo('batch')">${ic('undo-2')} Undo the whole move</button>`;
@@ -6540,11 +6539,11 @@ function renderHome() {
   if (!recent.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('clipboard-list') + '</div><p>No transactions yet. Tap + to log one!</p></div>'); return; }
   el.innerHTML = recent.map(t => {
     const isIn = t.type==='IN';
-    return `<div class="list-row" onclick="openLogPage('${t.id}')" style="cursor:pointer">
+    return `<div class="list-row" onclick="openLogPage('${_js(t.id)}')" style="cursor:pointer">
       <div class="row-icon ${isIn?'in':'out'}">${isIn?ic('package'):ic('arrow-down')}</div>
       <div class="row-body">
-        <div class="row-title">${t.itemName||t.name||'Unknown Item'}</div>
-        <div class="row-sub">${t.date||'Today'} • ${isIn?'From':'By'}: ${t.person||'Unknown'}</div>
+        <div class="row-title">${_esc(t.itemName||t.name||'Unknown Item')}</div>
+        <div class="row-sub">${_esc(t.date||'Today')} • ${isIn?'From':'By'}: ${_esc(t.person||'Unknown')}</div>
       </div>
       <div class="row-val ${isIn?'in':'out'}">${isIn?'+':'−'}${t.qty}</div>
     </div>`;
@@ -6586,12 +6585,12 @@ function renderActivity() {
   </div>`;
 
   el.innerHTML = toolbar + logs.map(l => `
-    <div class="list-row" style="gap:12px;padding:12px 16px;${_selectedLogs.has(l.id)?'background:var(--accent-bg)':''}" onclick="actToggleRow('${l.id}')">
-      <input type="checkbox" onclick="event.stopPropagation();actToggleRow('${l.id}')"
+    <div class="list-row" style="gap:12px;padding:12px 16px;${_selectedLogs.has(l.id)?'background:var(--accent-bg)':''}" onclick="actToggleRow('${_js(l.id)}')">
+      <input type="checkbox" onclick="event.stopPropagation();actToggleRow('${_js(l.id)}')"
         ${_selectedLogs.has(l.id)?'checked':''} style="accent-color:var(--accent);width:22px;height:22px;flex-shrink:0">
       <div class="row-body">
-        <div class="row-title" style="font-size:13px">${l.action}</div>
-        <div class="row-sub">${ic('user')} ${l.user} • ${new Date(l.timestamp).toLocaleString()}</div>
+        <div class="row-title" style="font-size:13px">${_esc(l.action)}</div>
+        <div class="row-sub">${ic('user')} ${_esc(l.user)} • ${new Date(l.timestamp).toLocaleString()}</div>
       </div>
     </div>`).join('');
 }
@@ -6684,16 +6683,16 @@ async function doExport(format) {
     const rows = txs.map(t => {
       const item = S.inventory.find(i => i.id === t.itemId);
       return `<tr>
-        <td>${t.date}</td>
-        <td style="color:${t.type==='IN'?'green':'red'};font-weight:600">${t.type}</td>
-        <td>${t.itemName||''}</td>
-        <td>${t.itemCode||item?.code||''}</td>
-        <td>${t.category||''}</td>
-        <td>${item?.location||t.location||''}</td>
-        <td>${t.qty} ${t.unit||''}</td>
-        <td>${t.person||''}</td>
-        <td>${t.labMember||t.person||''}</td>
-        <td>${t.notes||''}</td>
+        <td>${_esc(t.date)}</td>
+        <td style="color:${_esc(t.type==='IN'?'green':'red')};font-weight:600">${_esc(t.type)}</td>
+        <td>${_esc(t.itemName||'')}</td>
+        <td>${_esc(t.itemCode||item?.code||'')}</td>
+        <td>${_esc(t.category||'')}</td>
+        <td>${_esc(item?.location||t.location||'')}</td>
+        <td>${t.qty} ${_esc(t.unit||'')}</td>
+        <td>${_esc(t.person||'')}</td>
+        <td>${_esc(t.labMember||t.person||'')}</td>
+        <td>${_esc(t.notes||'')}</td>
       </tr>`;
     }).join('');
     const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>LabStock Report</title>
@@ -6701,7 +6700,7 @@ async function doExport(format) {
     th{background:#2d6a4f;color:white;padding:8px;text-align:left}td{padding:8px;border-bottom:1px solid #eee}
     tr:nth-child(even){background:#f9f9f9}</style></head>
     <body><h1>🧪 LabStock Transaction Report</h1>
-    <p>Group: <b>${g?.name||''}</b> | Filter: ${filter} | Exported: ${today}</p>
+    <p>Group: <b>${_esc(g?.name||'')}</b> | Filter: ${filter} | Exported: ${today}</p>
     <table><thead><tr><th>Date</th><th>Type</th><th>Item</th><th>Code</th><th>Category</th><th>Location</th><th>Qty</th><th>By</th><th>Lab Member</th><th>Notes</th></tr></thead>
     <tbody>${rows}</tbody></table></body></html>`;
     dlFile(`${fname}.html`, 'text/html', html);
@@ -6710,14 +6709,14 @@ async function doExport(format) {
   } else if (format === 'print') {
     const filter = logFilterLabel(true);
     const rows = txs.map(t => `<tr>
-      <td>${t.date}</td>
-      <td style="color:${t.type==='IN'?'green':'red'};font-weight:bold">${t.type}</td>
-      <td>${t.itemName||''}</td>
-      <td>${t.itemCode||''}</td>
-      <td>${t.qty} ${t.unit||''}</td>
-      <td>${t.person||''}</td>
-      <td>${t.labMember||t.person||''}</td>
-      <td>${t.notes||''}</td>
+      <td>${_esc(t.date)}</td>
+      <td style="color:${_esc(t.type==='IN'?'green':'red')};font-weight:bold">${_esc(t.type)}</td>
+      <td>${_esc(t.itemName||'')}</td>
+      <td>${_esc(t.itemCode||'')}</td>
+      <td>${t.qty} ${_esc(t.unit||'')}</td>
+      <td>${_esc(t.person||'')}</td>
+      <td>${_esc(t.labMember||t.person||'')}</td>
+      <td>${_esc(t.notes||'')}</td>
     </tr>`).join('');
     const win = window.open('','_blank');
     win.document.write(`<!DOCTYPE html><html><head><title>LabStock Report</title>
@@ -6767,10 +6766,10 @@ function renderStockFilters() {
   const pri = document.getElementById('stkPriChips'), cat = document.getElementById('stkCatChips');
   const gb = document.getElementById('stkGroupChips');
   if (gb) gb.innerHTML = [['priority', 'Priority (P0 / P1 / P2)'], ['category', 'Category']]
-    .map(([k, l]) => `<button type="button" class="exp-chip${_stkGroup === k ? ' on' : ''}" onclick="setStkGroup('${k}')">${l}</button>`).join('');
+    .map(([k, l]) => `<button type="button" class="exp-chip${_stkGroup === k ? ' on' : ''}" onclick="setStkGroup('${_js(k)}')">${l}</button>`).join('');
   ['stkPriInfo', 'stkPriGroup'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = _stkGroup === 'category' ? 'none' : ''; });
   if (pri) pri.innerHTML = [['P0', (dot('r') + ' P0 Critical')], ['P1', (dot('y') + ' P1 Moderate')], ['P2', (dot('g') + ' P2 Balanced')]]
-    .map(([k, l]) => `<button type="button" class="exp-chip${_stkPri.includes(k) ? ' on' : ''}" onclick="toggleStkPri('${k}')">${l}</button>`).join('');
+    .map(([k, l]) => `<button type="button" class="exp-chip${_stkPri.includes(k) ? ' on' : ''}" onclick="toggleStkPri('${_js(k)}')">${l}</button>`).join('');
   if (cat) {
     const top = cat.scrollTop;
     cat.innerHTML = `<button type="button" class="exp-chip${_stkCats.length ? '' : ' on'}" onclick="toggleStkCat(-1)">All</button>` +
@@ -6832,19 +6831,19 @@ function doStockExport(format) {
       const { level, label, color, bg, emoji } = sectionItems[0].priority;
       const rows = sectionItems.map(i => `
         <tr>
-          <td>${i.name}</td>
-          <td style="color:#666;font-size:12px">${i.code||'—'}</td>
-          <td>${i.category}</td>
-          <td style="color:#666;font-size:12px">${i.location||'—'}</td>
-          <td style="font-weight:700;color:${color};font-size:15px">${i.stock} ${i.unit}</td>
-          <td style="color:#999;font-size:12px">${i.minStock} ${i.unit}</td>
+          <td>${_esc(i.name)}</td>
+          <td style="color:#666;font-size:12px">${_esc(i.code||'—')}</td>
+          <td>${_esc(i.category)}</td>
+          <td style="color:#666;font-size:12px">${_esc(i.location||'—')}</td>
+          <td style="font-weight:700;color:${color};font-size:15px">${i.stock} ${_esc(i.unit)}</td>
+          <td style="color:#999;font-size:12px">${i.minStock} ${_esc(i.unit)}</td>
         </tr>`).join('');
       return `
         <div style="margin-bottom:28px">
           <div style="background:${bg};border-left:5px solid ${color};padding:12px 16px;border-radius:8px;margin-bottom:12px;display:flex;align-items:center;gap:10px">
             <span style="font-size:24px">${emoji}</span>
             <div>
-              <div style="font-size:18px;font-weight:800;color:${color}">${level} — ${label}</div>
+              <div style="font-size:18px;font-weight:800;color:${color}">${level} — ${_esc(label)}</div>
               <div style="font-size:13px;color:#666">${sectionItems.length} item${sectionItems.length!==1?'s':''} ${level==='P0'?'• Immediate reorder required':level==='P1'?'• Monitor closely':'• Sufficient stock'}</div>
             </div>
           </div>
@@ -7418,12 +7417,12 @@ function renderMachineList() {
   updateLocPrintAllBtn();
   const prim = [['ALL', 'All'], ['NEW', 'New'], ['NON_TESTED', 'Non-tested'], ['TESTING', 'Testing'], ['TESTED', 'Tested'], ['RCA', 'RCA']];
   const sec = [['OUT', 'Out'], ['BAD', 'Disassembled'], ['INC', 'Incomplete']].concat(isAdmin() ? [['ARCH', 'Archived']] : []);
-  const chip = ([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${k}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`;
+  const chip = ([k, l]) => `<button type="button" class="exp-chip${_mFilter === k ? ' on' : ''}" onclick="setMFilter('${_js(k)}')">${k === 'ARCH' ? l : l + ' (' + cnt(k) + ')'}</button>`;
   const secOn = sec.some(([k]) => k === _mFilter);
   const bar = `<div class="mc-chips">${prim.map(chip).join('')}<button type="button" class="exp-chip${secOn || _mFiltersOpen ? ' on' : ''}" onclick="toggleMFilters()">${ic('list-filter')} Filters</button></div>` + (secOn || _mFiltersOpen ? `<div class="mc-chips mc-chips2">${sec.map(chip).join('')}</div>` : '');
   if (!list.length) {
     const msg = (q || _mFilter !== 'ALL') ? 'No machines match.' : (_machLoading ? 'Loading machines…' : 'No machines yet.<br>Tap + Machine to add one' + (isAdmin() ? ', or Bulk to upload many.' : '.'));
-    el.innerHTML = bar + `<div class="empty"><div class="empty-icon">${ic('cpu')}</div><p>${msg}</p></div>`; return;
+    el.innerHTML = bar + `<div class="empty"><div class="empty-icon">${ic('cpu')}</div><p>${_esc(msg)}</p></div>`; return;
   }
   const flag = m => {
     if (m.archived) return m.outKind === 'SCRAPPED' ? '<div class="mc-flag bad">Scrapped</div>' : `<div class="mc-flag">Sent to ${_esc(m.outTo)}</div>`;
@@ -7434,7 +7433,7 @@ function renderMachineList() {
     return h;
   };
   const stBadge = m => `<span class="badge ${M_ST_CLS[m.status] || 'bg-gray'}"${m.status === 'NEW' ? ' style="background:#e8f0fe;color:#1a56c4"' : ''}>${M_ST[m.status] || _esc(m.status)}</span>`;
-  el.innerHTML = bar + list.map(m => `<div class="mc-row" onclick="openMachView('${m.id}')">${machThumb(m)}
+  el.innerHTML = bar + list.map(m => `<div class="mc-row" onclick="openMachView('${_js(m.id)}')">${machThumb(m)}
     <div style="flex:1;min-width:0"><div class="mc-nm">${_esc(m.name)}</div>
       <div class="mc-sb">${m.serial ? _esc(m.serial) : 'No serial'}${m.location ? ' · ' + _esc(m.location) : ''}</div>${flag(m)}</div>
     ${stBadge(m)}</div>`).join('');
@@ -7473,7 +7472,7 @@ function renderMachView() {
   const kv = (l, v) => v ? `<div class="mc-kv"><span>${l}</span><span>${_esc(v)}</span></div>` : '';
   const photo = m.photoV > 0 ? `<img src="${machPhotoUrl(m)}" alt="" onerror="this.style.display='none'" style="width:100%;height:100%;object-fit:cover">` : ic('cpu');
   const head = `<div class="mc-head"><div class="mc-th" style="width:56px;height:56px;flex-basis:56px">${photo}</div><div style="min-width:0"><div class="mc-nm" style="font-size:15px;white-space:normal">${_esc(m.name)}</div><div class="mc-sb">${_esc(m.qrId)}</div><div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m, true)}</div></div></div>`;
-  const tab = (k, l) => `<button type="button" class="mc-tab${_mvTab === k ? ' on' : ''}" onclick="setMvTab('${k}')">${l}</button>`;
+  const tab = (k, l) => `<button type="button" class="mc-tab${_mvTab === k ? ' on' : ''}" onclick="setMvTab('${_js(k)}')">${l}</button>`;
   const tabs = `<div class="mc-tabs">${tab('ov', 'Overview')}${tab('cond', 'Condition')}${tab('hist', 'History')}</div>`;
   let body = '';
   if (_mvTab === 'ov') {
@@ -7498,7 +7497,7 @@ function renderMachView() {
     }
   } else body = '<div id="machHistory" style="font-size:12px;color:var(--muted)">Loading…</div>';
   document.getElementById('machViewBody').innerHTML = `<div style="padding:16px;display:flex;flex-direction:column;gap:14px">${head}${tabs}${body}</div>`;
-  const main = live ? `<button class="btn btn-primary" style="flex:1" onclick="openMachStatus()">Change status</button>` : out ? `<button class="btn btn-primary" style="flex:1" onclick="machReturn('${m.id}')">${ic('undo-2')} Came back</button>` : '';
+  const main = live ? `<button class="btn btn-primary" style="flex:1" onclick="openMachStatus()">Change status</button>` : out ? `<button class="btn btn-primary" style="flex:1" onclick="machReturn('${_js(m.id)}')">${ic('undo-2')} Came back</button>` : '';
   document.getElementById('machViewFoot').innerHTML = `${main}<button class="btn btn-ghost" style="flex:${main ? '0 0 auto' : '1'}" onclick="openMachMore()">${ic('ellipsis')} More</button>`;
 }
 async function loadMachHistory(id) {
@@ -7796,18 +7795,18 @@ function keepMachHTML() {
       out.push(card(`${head(m)}<div style="font-size:12px;color:var(--muted);margin-top:2px">Sent to ${_esc(m.outTo)} on ${fmtDateShort(m.outDate)} · returnable</div>
         <div style="font-size:13px;font-weight:700;color:${col};margin-top:8px">${ic('hourglass')} ${tag}</div>
         ${m.outNote ? `<div style="font-size:12px;color:var(--text2);margin-top:6px">${_esc(m.outNote)}</div>` : ''}
-        <div style="display:flex;gap:8px;margin-top:10px">${btn(ic('undo-2') + ' Came back', `machReturn('${m.id}')`, true)}</div>`, d !== null && d < 0));
+        <div style="display:flex;gap:8px;margin-top:10px">${btn(ic('undo-2') + ' Came back', `machReturn('${_js(m.id)}')`, true)}</div>`, d !== null && d < 0));
     } else {
       const d = daysUntil(m.dueDate), [tag, col] = dueTag(d, m.dueDate, 'Dispose by');
       out.push(card(`${head(m)}<div style="font-size:12px;color:var(--muted);margin-top:2px">Tested ${fmtDateShort(m.testedOn)}${m.testedBy ? ' by ' + _esc(m.testedBy) : ''}</div>
         <div style="font-size:13px;font-weight:700;color:${col};margin-top:8px">${ic('hourglass')} ${tag}</div>
         <div style="margin-top:6px;display:flex;gap:4px;flex-wrap:wrap">${mBadgesHTML(m)}</div>
-        <div style="display:flex;gap:8px;margin-top:10px">${btn('Keep', `machKeep('${m.id}')`, false)}${adm ? btn('Send', `openMachOut('SEND','${m.id}')`, false) + btn(ic('trash-2') + ' Scrap', `openMachOut('SCRAP','${m.id}')`, true) : ''}</div>`, d !== null && d < 0));
+        <div style="display:flex;gap:8px;margin-top:10px">${btn('Keep', `machKeep('${_js(m.id)}')`, false)}${adm ? btn('Send', `openMachOut('SEND','${_js(m.id)}')`, false) + btn(ic('trash-2') + ' Scrap', `openMachOut('SCRAP','${_js(m.id)}')`, true) : ''}</div>`, d !== null && d < 0));
     }
   });
   (_keepMach.parts || []).forEach(p => out.push(card(`<div style="font-weight:700;font-size:14px">${ic('wrench')} ${_esc(p.part)} <span style="font-size:12px;color:var(--muted);font-weight:400">from ${_esc(p.machineName)} (${_esc(p.qrId)})</span></div>
     <div style="font-size:12px;color:var(--muted);margin-top:2px">Out since ${fmtDateShort(String(p.outAt).slice(0, 10))}${p.outTo ? ' · to ' + _esc(p.outTo) : ''}${p.note ? ' · ' + _esc(p.note) : ''}</div>
-    <div style="display:flex;gap:8px;margin-top:10px">${btn(ic('undo-2') + ' Back in', `keepPartBack('${p.machineId}',${p.id})`, true)}</div>`)));
+    <div style="display:flex;gap:8px;margin-top:10px">${btn(ic('undo-2') + ' Back in', `keepPartBack('${_js(p.machineId)}',${p.id})`, true)}</div>`)));
   return out.join('');
 }
 
@@ -7947,7 +7946,7 @@ function openMachTools() { const b = document.getElementById('mtParts'); if (b) 
 function openMachStatus() {
   const m = getMach(_machViewId); if (!m) return;
   document.getElementById('machTestedBy').value = m.testedBy || machWho();
-  document.getElementById('machStatusList').innerHTML = Object.keys(M_ST).map(k => `<button type="button" class="mc-act${m.status === k ? ' on' : ''}" onclick="machPickStatus('${k}')">${M_ST[k]}${m.status === k ? ' (current)' : ''}</button>`).join('');
+  document.getElementById('machStatusList').innerHTML = Object.keys(M_ST).map(k => `<button type="button" class="mc-act${m.status === k ? ' on' : ''}" onclick="machPickStatus('${_js(k)}')">${M_ST[k]}${m.status === k ? ' (current)' : ''}</button>`).join('');
   openSheet('machStatusSheet');
 }
 function machPickStatus(k) {
@@ -7959,12 +7958,12 @@ function openMachMore() {
   const adm = isAdmin(), live = !m.archived && !m.outKind;
   const act = (icon, label, js, danger) => `<button type="button" class="mc-act${danger ? ' danger' : ''}" onclick="machMoreDo(function(){${js}})">${ic(icon)} ${label}</button>`;
   const items = [];
-  if (!m.archived) items.push(act('qr-code', 'Print QR label', `printMachLabels(['${m.id}'])`));
-  if (live && m.status === 'TESTED') items.push(act('hourglass', 'Keep ' + (_keepMach.days || 15) + ' more days', `machKeep('${m.id}')`));
-  if (adm && !m.archived) items.push(act('pencil', 'Edit details', `openMachSheet('${m.id}')`));
-  if (adm && live) { items.push(act('share-2', 'Send to someone', `openMachOut('SEND','${m.id}')`)); items.push(act('ban', 'Scrap', `openMachOut('SCRAP','${m.id}')`, true)); }
-  if (adm && m.archived) items.push(act('undo-2', 'Restore to the active list', `machRestore('${m.id}')`));
-  if (adm) items.push(act('trash-2', 'Delete machine', `deleteMach('${m.id}')`, true));
+  if (!m.archived) items.push(act('qr-code', 'Print QR label', `printMachLabels(['${_js(m.id)}'])`));
+  if (live && m.status === 'TESTED') items.push(act('hourglass', 'Keep ' + (_keepMach.days || 15) + ' more days', `machKeep('${_js(m.id)}')`));
+  if (adm && !m.archived) items.push(act('pencil', 'Edit details', `openMachSheet('${_js(m.id)}')`));
+  if (adm && live) { items.push(act('share-2', 'Send to someone', `openMachOut('SEND','${_js(m.id)}')`)); items.push(act('ban', 'Scrap', `openMachOut('SCRAP','${_js(m.id)}')`, true)); }
+  if (adm && m.archived) items.push(act('undo-2', 'Restore to the active list', `machRestore('${_js(m.id)}')`));
+  if (adm) items.push(act('trash-2', 'Delete machine', `deleteMach('${_js(m.id)}')`, true));
   document.getElementById('machMoreBody').innerHTML = items.length ? items.join('') : '<div style="font-size:13px;color:var(--muted)">No actions available.</div>';
   openSheet('machMoreSheet');
 }
@@ -8320,8 +8319,8 @@ function openProductPage(itemId) {
       return `<div class="list-row">
         <div class="row-icon ${isIn?'in':'out'}">${isLog?ic('file-text'):(isIn?ic('package'):ic('arrow-down'))}</div>
         <div class="row-body">
-          <div class="row-title">${isLog?(ic('file-text') + ' Logged'):(isIn ? '▲ Inward' : '▼ Outward')}: ${t.qty} ${t.unit||item.unit}</div>
-          <div class="row-sub">${t.date||'Today'} • ${isIn?'From':'By'}: ${t.person||'Unknown'}${isLog?' • no stock change':''}</div>
+          <div class="row-title">${isLog?(ic('file-text') + ' Logged'):(isIn ? '▲ Inward' : '▼ Outward')}: ${t.qty} ${_esc(t.unit||item.unit)}</div>
+          <div class="row-sub">${_esc(t.date||'Today')} • ${isIn?'From':'By'}: ${_esc(t.person||'Unknown')}${isLog?' • no stock change':''}</div>
         </div>
         <div class="row-val ${isIn?'in':'out'}">${isLog?'•':(isIn?'+':'−')}${t.qty}</div>
       </div>`;
@@ -8440,7 +8439,7 @@ function productTx(type) {
   // Populate and open txSheet with item pre-selected
   const sel = document.getElementById('txItem');
   sel.innerHTML = '<option value="">Select item…</option>' +
-    getItems().map(i => `<option value="${i.id}">${i.name} (${i.stock} ${i.unit})</option>`).join('');
+    getItems().map(i => `<option value="${i.id}">${_esc(i.name)} (${i.stock} ${_esc(i.unit)})</option>`).join('');
   document.getElementById('txDate').value = localDateStr();
   document.getElementById('txPerson').value = S.user?.name || '';
   document.getElementById('txNotes').value = '';
@@ -8808,7 +8807,7 @@ function printQR() {
 <!DOCTYPE html>
 <html>
 <head>
-  <title>QR - ${_qrContext.title}</title>
+  <title>QR - ${_esc(_qrContext.title)}</title>
   <style>
     body {
       font-family: sans-serif;
@@ -8834,8 +8833,8 @@ function printQR() {
 </head>
 <body onload="window.print()">
   <img src="${dataUrl}">
-  <h2>${_qrContext.title}</h2>
-  <p>${_qrContext.subtitle || ''}</p>
+  <h2>${_esc(_qrContext.title)}</h2>
+  <p>${_esc(_qrContext.subtitle || '')}</p>
   <p style="margin-top:6px;font-size:11px">
     LabStock Inventory
   </p>
@@ -9196,9 +9195,9 @@ function _showPublicLocationView(locationKey, groupId, prefetched, label) {
         const low = item.stock <= (item.minStock || 10);
         const color = low ? '#e53935' : '#2d6a4f';
         return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #f0f0f0">' +
-          '<div><div style="font-weight:700;font-size:14px;color:#1a1a1a">' + item.name + '</div>' +
-          '<div style="font-size:11px;color:#888">' + (item.category||'') + '</div></div>' +
-          '<div style="font-weight:800;font-size:16px;color:' + color + '">' + item.stock + ' <span style="font-size:11px;font-weight:400;color:#888">' + (item.unit||'') + '</span></div>' +
+          '<div><div style="font-weight:700;font-size:14px;color:#1a1a1a">' + _esc(item.name) + '</div>' +
+          '<div style="font-size:11px;color:#888">' + _esc(item.category||'') + '</div></div>' +
+          '<div style="font-weight:800;font-size:16px;color:' + color + '">' + item.stock + ' <span style="font-size:11px;font-weight:400;color:#888">' + _esc(item.unit||'') + '</span></div>' +
           '</div>';
       }).join('');
     })
@@ -9345,7 +9344,7 @@ function _showPublicItemView(itemCode, groupId, prefetched) {
       const statusText = low ? (ic('triangle-alert') + ' LOW STOCK') : (ic('check') + ' In Stock');
       const statusBg = low ? '#fdecea' : '#e8f5e9';
       c.innerHTML =
-        '<div style="font-size:20px;font-weight:800;margin-bottom:4px;color:#1a1a1a">' + item.name + '</div>' +
+        '<div style="font-size:20px;font-weight:800;margin-bottom:4px;color:#1a1a1a">' + _esc(item.name) + '</div>' +
         '<div style="font-size:11px;color:#888;font-family:monospace;margin-bottom:16px">' + (item.code || '') + '</div>' +
         '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">' +
         '<div style="background:#f5f5f5;border-radius:10px;padding:14px;text-align:center">' +
@@ -9355,8 +9354,8 @@ function _showPublicItemView(itemCode, groupId, prefetched) {
         '<div style="font-size:20px;font-weight:700;color:#555">' + (item.minStock || 10) + '</div>' +
         '<div style="font-size:11px;color:#888;margin-top:2px">min level</div></div></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
-        (item.category ? '<span style="padding:4px 10px;background:#e8f5e9;color:#2d6a4f;border-radius:20px;font-size:12px">' + item.category + '</span>' : '') +
-        (item.location ? ('<span style="padding:4px 10px;background:#f3f4f6;color:#555;border-radius:20px;font-size:12px">' + ic('map-pin') + ' ') + item.location + '</span>' : '') +
+        (item.category ? '<span style="padding:4px 10px;background:#e8f5e9;color:#2d6a4f;border-radius:20px;font-size:12px">' + _esc(item.category) + '</span>' : '') +
+        (item.location ? ('<span style="padding:4px 10px;background:#f3f4f6;color:#555;border-radius:20px;font-size:12px">' + ic('map-pin') + ' ') + _esc(item.location) + '</span>' : '') +
         '<span style="padding:4px 10px;background:' + statusBg + ';color:' + color + ';border-radius:20px;font-size:12px;font-weight:700">' + statusText + '</span>' +
         '</div>' +
         '<div style="font-size:11px;color:#bbb;margin-top:16px;text-align:center">View only · Sign in for full access</div>';
