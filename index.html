@@ -5778,13 +5778,13 @@ function renderTxItemResults() {
       const safe = raw.trim();
       if (txLogOnlyState) {
         html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--text2);font-weight:700" onmousedown="selectFreeformLogItem('${_js(safe)}')">
-          ${ic('file-text')} Log "${raw.trim()}" — not in current stock
+          ${ic('file-text')} Log "${_esc(raw.trim())}" — not in current stock
         </div>`;
       } else if (other) {
         html += "<div style='padding:10px 12px;font-size:12px;color:var(--muted)'>Not in this group's stock. Switch to that group to add new items.</div>";
       } else {
         html += `<div class="list-row" style="padding:10px 12px;cursor:pointer;color:var(--accent);font-weight:700" onmousedown="addNewItemFromTx('${_js(safe)}')">
-          + Add "${raw.trim()}" as new item
+          + Add "${_esc(raw.trim())}" as new item
         </div>`;
       }
     }
@@ -6700,7 +6700,7 @@ async function doExport(format) {
     th{background:#2d6a4f;color:white;padding:8px;text-align:left}td{padding:8px;border-bottom:1px solid #eee}
     tr:nth-child(even){background:#f9f9f9}</style></head>
     <body><h1>🧪 LabStock Transaction Report</h1>
-    <p>Group: <b>${_esc(g?.name||'')}</b> | Filter: ${filter} | Exported: ${today}</p>
+    <p>Group: <b>${_esc(g?.name||'')}</b> | Filter: ${_esc(filter)} | Exported: ${today}</p>
     <table><thead><tr><th>Date</th><th>Type</th><th>Item</th><th>Code</th><th>Category</th><th>Location</th><th>Qty</th><th>By</th><th>Lab Member</th><th>Notes</th></tr></thead>
     <tbody>${rows}</tbody></table></body></html>`;
     dlFile(`${fname}.html`, 'text/html', html);
@@ -6724,7 +6724,7 @@ async function doExport(format) {
     th{background:#2d6a4f;color:white;padding:8px}td{padding:7px;border:1px solid #ddd}
     @media print{button{display:none}}</style></head>
     <body><h2>🧪 LabStock — ${g?.name||''}</h2>
-    <p>Filter: ${filter} | Date: ${today} | Total: ${txs.length} transactions</p>
+    <p>Filter: ${_esc(filter)} | Date: ${today} | Total: ${txs.length} transactions</p>
     <button onclick="window.print()" style="background:#2d6a4f;color:white;padding:10px 20px;border:none;border-radius:6px;cursor:pointer;margin-bottom:16px">🖨️ Print / Save as PDF</button>
     <table><thead><tr><th>Date</th><th>Type</th><th>Item</th><th>Code</th><th>Qty</th><th>By</th><th>Lab Member</th><th>Notes</th></tr></thead>
     <tbody>${rows}</tbody></table></body></html>`);
@@ -6891,7 +6891,7 @@ function doStockExport(format) {
         <div class="meta">
           <span>📂 ${g?.name || 'Lab'}</span>
           <span>📅 ${today}</span>
-          <span>🔍 ${filterLabel}</span>
+          <span>🔍 ${_esc(filterLabel)}</span>
           <span>📦 ${items.length} items</span>
         </div>
       </div>
