@@ -4393,6 +4393,8 @@ function saveItem() {
   const expiry = document.getElementById('iExpiry')?.value || '';
   if (!name||!cat||!unit) { toast('Fill required fields', 'err'); return; }
   const eid = document.getElementById('editId').value;
+  if (!eid && getItems().some(i => i.name.toLowerCase() === name.toLowerCase())) { toast(`An item named "${name}" already exists`, 'err'); return; }
+  if (!eid && stock < 0) { toast('Stock cannot be negative', 'err'); return; }
   if (!eid) {
     const summary = `Add new item?\n\n${name}\nCategory: ${cat}\nStock: ${stock} ${unit}${loc ? '\nLocation: ' + loc : ''}`;
     if (!confirm(summary)) { cancelTxResume(); return; }
@@ -4437,12 +4439,6 @@ function saveItem() {
         save(); renderStockView(); updateAlertBadge();
         return false;
       });
-  } else {
-    fetch(`${RAILWAY_URL}/api/inventory`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, code, category: cat, location: loc, stock, unit, minStock: min, expiry, groupId: S.activeGroupId, updated_by: S.user?.name || S.user?.email || 'unknown' })
-    }).catch(() => {});
   }
 if (eid) {
     const diff = stock - _prevStockBeforeEdit;
@@ -4467,9 +4463,10 @@ if (eid) {
         })
       })).catch(() => {});
     }
-  } else if (stock > 0) {
-    S.transactions.unshift({
-      id: 'tx_init_' + Date.now(), groupId: gid(), type: 'IN', source: 'APP',
+  } else {
+    const newItem = S.inventory[S.inventory.length - 1], txId = 'tx_init_' + Date.now();
+    if (stock > 0) S.transactions.unshift({
+      id: txId, groupId: gid(), type: 'IN', source: 'APP',
       itemName: name, itemCode: code, category: cat, unit,
       qty: stock, person: S.user?.name || S.user?.email || 'Admin',
       labMember: S.user?.name || S.user?.email || '',
@@ -4477,14 +4474,15 @@ if (eid) {
       date: localDateStr(),
       timestamp: new Date().toISOString()
     });
-    fetch(`${RAILWAY_URL}/api/transactions`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        groupId: S.activeGroupId, itemName: name, qty: stock,
-        type: 'IN', person: S.user?.name || S.user?.email || 'Admin',
-        notes: 'Initial stock via Add Item', unit, category: cat
-      })
-    }).then(r => { if (r && r.ok && fromLog) markAddedToStock(fromLog.id); }).catch(() => {});
+    // One request: the server creates the item and logs the initial stock once
+    pApi('POST', '/api/inventory', { name, code, category: cat, location: loc, stock, unit, minStock: min, expiry, groupId: S.activeGroupId, updated_by: S.user?.name || S.user?.email || 'unknown', logInitial: true })
+      .then(() => { if (stock > 0 && fromLog) markAddedToStock(fromLog.id); })
+      .catch(e => {
+        S.inventory = S.inventory.filter(i => i.id !== newItem.id);
+        S.transactions = S.transactions.filter(t => t.id !== txId);
+        save(); renderStockView(); updateAlertBadge();
+        toast('Not saved: ' + e.message, 'err');
+      });
   }
 
   // If this item was created via "+ Add as new item" from Log Transaction,
