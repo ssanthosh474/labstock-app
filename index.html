@@ -3726,17 +3726,17 @@ function copyFormToken() {
   navigator.clipboard.writeText(_formTok).then(() => toast('Token copied', 'ok')).catch(() => prompt('Token:', _formTok));
 }
 
-function deleteGroup(id) {
+async function deleteGroup(id) {
   const g = S.groups.find(g => g.id === id); if (!g) return;
   if (!confirm(`Delete "${g.name}"?\n\nThis removes all members and inventory. Cannot be undone.`)) return;
+  try { await pApi('DELETE', `/api/lab-groups/${encodeURIComponent(id)}`); }
+  catch (e) { toast('Group not deleted: ' + e.message, 'err'); return; }
   S.groups       = S.groups.filter(x => x.id !== id);
   S.members      = S.members.filter(m => m.groupId !== id);
   S.inventory    = S.inventory.filter(i => i.groupId !== id);
   S.transactions = S.transactions.filter(t => t.groupId !== id);
   if (S.activeGroupId === id) S.activeGroupId = S.groups[0]?.id || null;
   save(); closeSheet('groupFormSheet'); renderGroupSheet(); updateTopbar(); renderHome();
-  // Push delete to server
-  fetch(`${RAILWAY_URL}/api/lab-groups/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
   toast('Group deleted', 'wrn');
 }
 
@@ -4306,10 +4306,9 @@ function renameTaxonomyValue(oldVal) {
   const items = getItems().filter(i => i[field] === oldVal);
   items.forEach(i => {
     i[field] = clean;
-    fetch(`${RAILWAY_URL}/api/inventory/${encodeURIComponent(i.name)}?groupId=${encodeURIComponent(gid()||'')}`, {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ [field]: clean, groupId: gid(), updated_by: S.user?.name || S.user?.email || '' })
-    }).catch(() => {});
+    pApi('PUT', `/api/inventory/${encodeURIComponent(i.name)}?groupId=${encodeURIComponent(gid()||'')}`,
+      { [field]: clean, groupId: gid(), updated_by: S.user?.name || S.user?.email || '' })
+      .catch(e => notSaved(e, () => { i[field] = oldVal; }));
   });
   const g = S.groups.find(g => g.id === gid());
   const key = TAX_CUSTOM_KEY[kind];
@@ -4386,7 +4385,7 @@ function saveItem() {
   const loc = document.getElementById('iLoc').value.trim();
   const stock = parseFloat(document.getElementById('iStock').value)||0;
   const unit = document.getElementById('iUnit').value.trim();
-  const min = parseFloat(document.getElementById('iMin').value)||10;
+  const _min = parseFloat(document.getElementById('iMin').value), min = Number.isFinite(_min) ? _min : 10;
   const expiry = document.getElementById('iExpiry')?.value || '';
   if (!name||!cat||!unit) { toast('Fill required fields', 'err'); return; }
   const eid = document.getElementById('editId').value;
@@ -4451,14 +4450,14 @@ if (eid) {
         date: localDateStr(),
         timestamp: new Date().toISOString()
       });
-      editPut.then(ok => ok && fetch(`${RAILWAY_URL}/api/transactions`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          groupId: S.activeGroupId, itemName: name, qty: txQty,
-          type: txType, person: S.user?.name || S.user?.email || 'Admin',
-          notes: 'Stock updated via Edit', unit, category: cat
-        })
-      })).catch(() => {});
+      editPut.then(ok => ok && pApi('POST', '/api/transactions', {
+        groupId: S.activeGroupId, itemName: name, qty: txQty,
+        type: txType, person: S.user?.name || S.user?.email || 'Admin',
+        notes: 'Stock updated via Edit', unit, category: cat
+      })).catch(e => notSaved(e, () => {
+        if (_editItem) _editItem.stock = _prevStockBeforeEdit;
+        S.transactions = S.transactions.filter(t => t.id !== _editTxId);
+      }));
     }
   } else {
     const newItem = S.inventory[S.inventory.length - 1], txId = 'tx_init_' + Date.now();
@@ -4544,15 +4543,15 @@ function _doDeleteItem(item) {
   logAct(`Deleted: ${item.name}`); save(); renderInv(); updateAlertBadge();
 
   const toastEl = document.getElementById('toast');
-  toastEl.innerHTML = (ic('trash-2') + ' "') + item.name + '" deleted  <button onclick="undoDelete()" style="background:white;color:var(--text);border:none;border-radius:6px;padding:12px 16px;font-size:12px;font-weight:700;cursor:pointer;margin-left:4px">UNDO</button>';
+  toastEl.innerHTML = (ic('trash-2') + ' "') + _esc(item.name) + '" deleted  <button onclick="undoDelete()" style="background:white;color:var(--text);border:none;border-radius:6px;padding:12px 16px;font-size:12px;font-weight:700;cursor:pointer;margin-left:4px">UNDO</button>';
   toastEl.className = 'show wrn';
   clearTimeout(window._t);
 
   _deleteUndoTimer = setTimeout(() => {
     _deletedItem = null;
     toastEl.classList.remove('show');
-    fetch(`${RAILWAY_URL}/api/inventory/${encodeURIComponent(item.name)}?groupId=${encodeURIComponent(S.activeGroupId||'')}`, { method: 'DELETE' })
-      .catch(() => {});
+    pApi('DELETE', `/api/inventory/${encodeURIComponent(item.name)}?groupId=${encodeURIComponent(item.groupId||'')}`)
+      .catch(e => notSaved(e, () => { if (!S.inventory.some(i => i.groupId === item.groupId && i.name.toLowerCase() === item.name.toLowerCase())) S.inventory.push(item); }));
   }, 5000);
 }
 
@@ -4745,16 +4744,18 @@ function renderGridView(q) {
   const el = document.getElementById('invList');
   const title = document.getElementById('invCountTitle');
 
+  const shown = getItems().filter(i => !(_showLowOnly && i.stock > i.minStock) && !(_showExpiringOnly && !isExpiringItem(i)));
+
   if (_gridCategory === null) {
     const counts = {};
-    getItems().forEach(i => {
+    shown.forEach(i => {
       if (!counts[i.category]) counts[i.category] = { total: 0, low: 0 };
       counts[i.category].total++;
       if (i.stock <= i.minStock) counts[i.category].low++;
     });
     const cats = Object.keys(counts).sort((a,b) => a.localeCompare(b));
     if (title) title.textContent = `${cats.length} Categor${cats.length!==1?'ies':'y'}`;
-    if (!cats.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('folder') + '</div><p>No items yet.</p></div>'); return; }
+    if (!cats.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('folder') + '</div><p>No items to show.</p></div>'); return; }
     el.innerHTML = `<div class="tile-grid">` + cats.map(c => {
       const d = counts[c];
       const safe = c;
@@ -4765,9 +4766,9 @@ function renderGridView(q) {
       </div>`;
     }).join('') + `</div>`;
   } else {
-    let items = getItems().filter(i => i.category === _gridCategory);
+    let items = shown.filter(i => i.category === _gridCategory);
     if (q) items = items.filter(i => kwMatch(q, i.name, i.code));
-    if (title) title.innerHTML = `<span onclick="backToGridCategories()" style="cursor:pointer;color:var(--accent)">← Categories</span> &nbsp;·&nbsp; ${ic('folder')} ${_gridCategory}`;
+    if (title) title.innerHTML = `<span onclick="backToGridCategories()" style="cursor:pointer;color:var(--accent)">← Categories</span> &nbsp;·&nbsp; ${ic('folder')} ${_esc(_gridCategory)}`;
     if (!items.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('package') + '</div><p>No items in this category.</p></div>'); return; }
     el.innerHTML = `<div class="tile-grid">` + items.map(itemGridCardHTML).join('') + `</div>`;
   }
@@ -4943,6 +4944,14 @@ function upsertLocalPI(it) {
   if (k >= 0) p.items[k] = it; else p.items.push(it);
 }
 const piPhotoUrl = pi => `${RAILWAY_URL}/api/pi-photo/${encodeURIComponent(pi.id)}?v=${pi.photoV || 0}`;
+
+// A change the server did not accept: take it back on screen, say so, then reload the real numbers
+function notSaved(e, undo) {
+  if (undo) undo();
+  save(); renderHome(); renderStockView(); renderLog(); updateAlertBadge();
+  toast('Not saved: ' + (e instanceof TypeError ? 'no connection to server' : e.message), 'err');
+  lastSyncTime = 0; syncFromServer(true);
+}
 
 async function pApi(method, path, body) {
   const r = await fetch(RAILWAY_URL + path, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -5942,23 +5951,14 @@ function submitTx(override=null) {
   lastSyncTime = Date.now() + 6000;
   // Log-only entries go to a route that never calls updateStock() server-side
   const txEndpoint = d.logOnly ? '/api/transactions/log-only' : '/api/transactions';
-  fetch(`${RAILWAY_URL}${txEndpoint}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      groupId: gid(), itemName: item.name, qty: d.qty, type: d.type,
-      person: d.person, notes: d.notes||'', unit: item.unit,
-      category: item.category, location: item.location||'', code: item.code||'',
-      labMember: d.labMember || S.user?.name || d.person,
-      date: d.date,
-      ...(details ? { purpose: details.purpose, nvm: details.nvm, requestId: details.requestId } : {}),
-      updated_by: S.user?.name || S.user?.email || d.person
-    })
-  }).then(async r => {
-    if (r.ok) return r.json();
-    let msg = 'server ' + r.status;
-    try { msg = (await r.json()).error || msg; } catch (e) {}
-    toast('Not saved to server: ' + msg, 'err');   // was silent before
-    return null;
+  pApi('POST', txEndpoint, {
+    groupId: gid(), itemName: item.name, qty: d.qty, type: d.type,
+    person: d.person, notes: d.notes||'', unit: item.unit,
+    category: item.category, location: item.location||'', code: item.code||'',
+    labMember: d.labMember || S.user?.name || d.person,
+    date: d.date,
+    ...(details ? { purpose: details.purpose, nvm: details.nvm, requestId: details.requestId } : {}),
+    updated_by: S.user?.name || S.user?.email || d.person
   }).then(result => {
     if (result && fromLog) markAddedToStock(fromLog.id);
     // After server confirms, store server's transaction id for dedup
@@ -5966,7 +5966,11 @@ function submitTx(override=null) {
       const local = S.transactions.find(t => t.id === d._localId);
       if (local) { local._serverId = String(result.tx.id); save(); }
     }
-  }).catch(() => {});
+  }, e => notSaved(e, () => {
+    const it = S.inventory.find(i => i.id === item.id);
+    if (it && !d.logOnly) it.stock += d.type === 'IN' ? -d.qty : d.qty;
+    S.transactions = S.transactions.filter(t => t.id !== _localTxId);
+  }));
   return true;
 }
 
@@ -6344,7 +6348,8 @@ function removeTx(list) {
   lastSyncTime = Date.now() + 6000;
   list.forEach(t => {
     if (!t._serverId) return;   // never synced: nothing to delete remotely
-    fetch(`${RAILWAY_URL}/api/transactions/${encodeURIComponent(t._serverId)}`, { method: 'DELETE' }).catch(() => {});
+    pApi('DELETE', `/api/transactions/${encodeURIComponent(t._serverId)}`)
+      .catch(e => notSaved(e, () => { if (!S.transactions.some(x => x.id === t.id)) S.transactions.unshift(t); }));
   });
 }
 function deleteConfirmText(list) {
@@ -8034,7 +8039,7 @@ async function syncFromServer(force = false) {
     const _tsList = Array.isArray(serverTx) ? serverTx.map(x => new Date(x.timestamp || 0).getTime()).filter(n => n > 0) : [];
     _srvTxFull = Array.isArray(serverTx) && serverTx.length >= 100 && _tsList.length > 0;
     _srvTxOldest = _srvTxFull ? localDateStr(new Date(Math.min(..._tsList))) : '';
-    if (!S.activeGroupId) return;
+    if (!S.activeGroupId || encodeURIComponent(S.activeGroupId) !== gid) return;   // group switched while loading
 
     let changed = false;
 
@@ -8047,7 +8052,7 @@ async function syncFromServer(force = false) {
       if (i.groupId !== S.activeGroupId) return true; // keep other groups
       if (isAdmin()) {
         // Admin: keep locally-added items (i_) even if not on server yet
-        if (i.id.startsWith('i_')) return true;
+        if (i.id.startsWith('i_') && !i.synced) return true;
       }
       // Everyone: keep if server has it
       return serverItemNames.has(i.name?.toLowerCase());
@@ -8069,6 +8074,9 @@ async function syncFromServer(force = false) {
         if (serverItem.qrId && existing.qrId !== serverItem.qrId) { existing.qrId = serverItem.qrId; changed = true; }
         if (serverItem.location) existing.location = serverItem.location;
         existing.category = serverItem.category || existing.category;
+        const min = serverItem.minStock ?? existing.minStock, unit = serverItem.unit || existing.unit;
+        if (existing.minStock !== min || existing.unit !== unit) { existing.minStock = min; existing.unit = unit; changed = true; }
+        if (existing.id.startsWith('i_') && !existing.synced) { existing.synced = true; changed = true; }   // the server has it now
         // Expiry: before this group's one-time upload, never let an empty server value wipe a local date.
         // After the upload, the server is the source of truth (including cleared dates).
         const srvExp = serverItem.expiry || '';
@@ -8086,7 +8094,7 @@ async function syncFromServer(force = false) {
           location: serverItem.location || '',
           stock: serverItem.stock,
           unit: serverItem.unit || 'units',
-          minStock: serverItem.minStock || 10
+          minStock: serverItem.minStock ?? 10
         });
         changed = true;
       }
@@ -8123,6 +8131,16 @@ async function syncFromServer(force = false) {
         exists.details = tx.details; changed = true;
       }
     });
+
+    // Drop entries deleted elsewhere. Only inside the time span of this reply (latest 100), never older history.
+    if (Array.isArray(serverTx)) {
+      const ids = new Set(serverTx.map(t => String(t.id)));
+      const oldest = serverTx.length < 100 ? -Infinity : Math.min(..._tsList) + 60000;
+      const count = S.transactions.length;
+      S.transactions = S.transactions.filter(t => t.groupId !== S.activeGroupId || !t._serverId ||
+        ids.has(String(t._serverId)) || !(new Date(t.timestamp).getTime() > oldest));
+      if (S.transactions.length !== count) changed = true;
+    }
 
     if (changed) {
       S.transactions.sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
@@ -8498,6 +8516,7 @@ async function handlePhotoUpload(event) {
       document.getElementById('productPhotoPlaceholder').style.display = 'none';
       document.getElementById('photoDeleteBtn').style.display = 'flex';
       if (_upOk) setPhotoIdx(item.name, Date.now());
+      else setTimeout(() => toast('Photo not saved to server', 'err'), 100);
       toast(_upOk ? 'Photo saved!' : 'Saved on this phone only — server upload failed', _upOk ? 'ok' : 'wrn');
     };
     img.src = e.target.result;
@@ -8531,7 +8550,8 @@ function deleteProductPhoto() {
   if (item) setPhotoIdx(item.name, null);
   // Delete from server too
   if (item) {
-    fetch(`${RAILWAY_URL}/api/photos/${encodeURIComponent(S.activeGroupId||'default')}/${encodeURIComponent(item.name)}`, { method: 'DELETE' }).catch(() => {});
+    pApi('DELETE', `/api/photos/${encodeURIComponent(S.activeGroupId||'default')}/${encodeURIComponent(item.name)}`)
+      .catch(e => notSaved(e, () => { syncPhotoIndex(); }));
   }
   document.getElementById('productPhoto').style.display = 'none';
   document.getElementById('productPhoto').src = '';
@@ -9190,7 +9210,7 @@ function _showPublicLocationView(locationKey, groupId, prefetched, label) {
         return;
       }
       c.innerHTML = items.map(item => {
-        const low = item.stock <= (item.minStock || 10);
+        const low = item.stock <= (item.minStock ?? 10);
         const color = low ? '#e53935' : '#2d6a4f';
         return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #f0f0f0">' +
           '<div><div style="font-weight:700;font-size:14px;color:#1a1a1a">' + _esc(item.name) + '</div>' +
@@ -9336,8 +9356,8 @@ function _showPublicItemView(itemCode, groupId, prefetched) {
           '</div>';
         return;
       }
-      const low = item.stock <= (item.minStock || 10);
-      const watch = item.stock <= (item.minStock || 10) * 1.5;
+      const low = item.stock <= (item.minStock ?? 10);
+      const watch = item.stock <= (item.minStock ?? 10) * 1.5;
       const color = low ? '#e53935' : watch ? '#e07a00' : '#2d6a4f';
       const statusText = low ? (ic('triangle-alert') + ' LOW STOCK') : (ic('check') + ' In Stock');
       const statusBg = low ? '#fdecea' : '#e8f5e9';
@@ -9349,7 +9369,7 @@ function _showPublicItemView(itemCode, groupId, prefetched) {
         '<div style="font-size:32px;font-weight:800;color:' + color + '">' + item.stock + '</div>' +
         '<div style="font-size:11px;color:#888;margin-top:2px">' + (item.unit || 'units') + ' in stock</div></div>' +
         '<div style="background:#f5f5f5;border-radius:10px;padding:14px;text-align:center">' +
-        '<div style="font-size:20px;font-weight:700;color:#555">' + (item.minStock || 10) + '</div>' +
+        '<div style="font-size:20px;font-weight:700;color:#555">' + (item.minStock ?? 10) + '</div>' +
         '<div style="font-size:11px;color:#888;margin-top:2px">min level</div></div></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">' +
         (item.category ? '<span style="padding:4px 10px;background:#e8f5e9;color:#2d6a4f;border-radius:20px;font-size:12px">' + _esc(item.category) + '</span>' : '') +
