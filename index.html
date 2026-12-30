@@ -4740,6 +4740,77 @@ function updateViewModeBtn() {
   });
 }
 
+// Category tile icons (Lucide, ISC licence), grid view only. First rule that matches a word wins.
+ICONS['test-tube'] = '<path d="M14.5 2v17.5c0 1.4-1.1 2.5-2.5 2.5s-2.5-1.1-2.5-2.5V2" /><path d="M8.5 2h7" /><path d="M14.5 16h-5" />';
+ICONS['beaker'] = '<path d="M4.5 3h15" /><path d="M6 3v16a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V3" /><path d="M6 14h12" />';
+ICONS['pipette'] = '<path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12" /><path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z" /><path d="m2 22 .414-.414" />';
+ICONS['microscope'] = '<path d="M6 18h8" /><path d="M3 22h18" /><path d="M14 22a7 7 0 1 0 0-14h-1" /><path d="M9 14h2" /><path d="M9 12a2 2 0 0 1-2-2V6h6v4a2 2 0 0 1-2 2Z" /><path d="M12 6V3a1 1 0 0 0-1-1H9a1 1 0 0 0-1 1v3" />';
+ICONS['gauge'] = '<path d="m12 14 4-4" /><path d="M3.34 19a10 10 0 1 1 17.32 0" />';
+ICONS['thermometer'] = '<path d="M14 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0" />';
+ICONS['funnel'] = '<path d="M10 20a1 1 0 0 0 .553.895l2 1A1 1 0 0 0 14 21v-7a2 2 0 0 1 .517-1.341L21.74 4.67A1 1 0 0 0 21 3H3a1 1 0 0 0-.742 1.67l7.225 7.989A2 2 0 0 1 10 14z" />';
+ICONS['droplet'] = '<path d="M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7" />';
+ICONS['bolt'] = '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16" /><circle cx="12" cy="12" r="4" />';
+ICONS['cylinder'] = '<ellipse cx="12" cy="5" rx="9" ry="3" /><path d="M3 5v14a9 3 0 0 0 18 0V5" />';
+ICONS['milk'] = '<path d="M8 2h8" /><path d="M9 2v2.789a4 4 0 0 1-.672 2.219l-.656.984A4 4 0 0 0 7 10.212V20a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2v-9.789a4 4 0 0 0-.672-2.219l-.656-.984A4 4 0 0 1 15 4.788V2" /><path d="M7 15a6.47 6.47 0 0 1 5 0 6.47 6.47 0 0 0 5 0" />';
+ICONS['plug'] = '<path d="M12 22v-5" /><path d="M15 8V2" /><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z" /><path d="M9 8V2" />';
+ICONS['cable'] = '<path d="M17 19a1 1 0 0 1-1-1v-2a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2a1 1 0 0 1-1 1z" /><path d="M17 21v-2" /><path d="M19 14V6.5a1 1 0 0 0-7 0v11a1 1 0 0 1-7 0V10" /><path d="M21 21v-2" /><path d="M3 5V3" /><path d="M4 10a2 2 0 0 1-2-2V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2a2 2 0 0 1-2 2z" /><path d="M7 5V3" />';
+ICONS['cpu'] = '<path d="M12 20v2" /><path d="M12 2v2" /><path d="M17 20v2" /><path d="M17 2v2" /><path d="M2 12h2" /><path d="M2 17h2" /><path d="M2 7h2" /><path d="M20 12h2" /><path d="M20 17h2" /><path d="M20 7h2" /><path d="M7 20v2" /><path d="M7 2v2" /><rect x="4" y="4" width="16" height="16" rx="2" /><rect x="8" y="8" width="8" height="8" rx="1" />';
+ICONS['battery'] = '<path d="M22 14v-4" /><rect x="2" y="6" width="16" height="12" rx="2" />';
+ICONS['lightbulb'] = '<path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5" /><path d="M9 18h6" /><path d="M10 22h4" />';
+ICONS['fan'] = '<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618z" /><path d="M12 12v.01" />';
+ICONS['cog'] = '<path d="M11 10.27 7 3.34" /><path d="m11 13.73-4 6.93" /><path d="M12 22v-2" /><path d="M12 2v2" /><path d="M14 12h8" /><path d="m17 20.66-1-1.73" /><path d="m17 3.34-1 1.73" /><path d="M2 12h2" /><path d="m20.66 17-1.73-1" /><path d="m20.66 7-1.73 1" /><path d="m3.34 17 1.73-1" /><path d="m3.34 7 1.73 1" /><circle cx="12" cy="12" r="2" /><circle cx="12" cy="12" r="8" />';
+ICONS['hand'] = '<path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" /><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" /><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" /><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />';
+ICONS['hard-hat'] = '<path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5" /><path d="M14 6a6 6 0 0 1 6 6v3" /><path d="M4 15v-3a6 6 0 0 1 6-6" /><rect x="2" y="15" width="20" height="4" rx="1" />';
+ICONS['spray-can'] = '<path d="m12 19 8-3" /><path d="M14 6h-2" /><path d="M18 8.172V5a1 1 0 0 0-1-1h-2a1 1 0 0 0-1 1v3.172" /><path d="m20 11-8 3" /><path d="M20 20a2 2 0 0 1-2 2h-4a2 2 0 0 1-2-2v-9a3 3 0 0 1 3-3h2a3 3 0 0 1 3 3z" /><path d="M4 10h.01" /><path d="M4 2h.01" /><path d="M4 6h.01" /><path d="M8 4h.01" /><path d="M8 8h.01" />';
+ICONS['notebook-pen'] = '<path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /><path d="M2 6h4" /><path d="M2 10h4" /><path d="M2 14h4" /><path d="M2 18h4" /><path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" />';
+ICONS['ruler'] = '<path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.41 2.41 0 0 1 0-3.4l2.6-2.6a2.41 2.41 0 0 1 3.4 0Z" /><path d="m14.5 12.5 2-2" /><path d="m11.5 9.5 2-2" /><path d="m8.5 6.5 2-2" /><path d="m17.5 15.5 2-2" />';
+ICONS['scale'] = '<path d="M12 3v18" /><path d="m19 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" /><path d="m5 8 3 8a5 5 0 0 1-6 0zV7" /><path d="M7 21h10" />';
+ICONS['flame'] = '<path d="M12 3q1 4 4 6.5t3 5.5a1 1 0 0 1-14 0 5 5 0 0 1 1-3 1 1 0 0 0 5 0c0-2-1.5-3-1.5-5q0-2 2.5-4" />';
+ICONS['snowflake'] = '<path d="m10 20-1.25-2.5L6 18" /><path d="M10 4 8.75 6.5 6 6" /><path d="m14 20 1.25-2.5L18 18" /><path d="m14 4 1.25 2.5L18 6" /><path d="m17 21-3-6h-4" /><path d="m17 3-3 6 1.5 3" /><path d="M2 12h6.5L10 9" /><path d="m20 10-1.5 2 1.5 2" /><path d="M22 12h-6.5L14 15" /><path d="m4 10 1.5 2L4 14" /><path d="m7 21 3-6-1.5-3" /><path d="m7 3 3 6h4" />';
+ICONS['dna'] = '<path d="m10 16 1.5 1.5" /><path d="m14 8-1.5-1.5" /><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993" /><path d="m16.5 10.5 1 1" /><path d="m17 6-2.891-2.891" /><path d="M2 15c6.667-6 13.333 0 20-6" /><path d="m20 9 .891.891" /><path d="M3.109 14.109 4 15" /><path d="m6.5 12.5 1 1" /><path d="m7 18 2.891 2.891" /><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993" />';
+ICONS['paint-bucket'] = '<path d="M11 7 6 2" /><path d="M18.992 12H2.041" /><path d="M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595" /><path d="m8.5 4.5 2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33" />';
+ICONS['magnet'] = '<path d="m12 15 4 4" /><path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z" /><path d="m5 8 4 4" />';
+const CAT_ICONS = [
+  ['flask-conical', /\b(chemical|reagent|acid|alkali|base\b|solvent|salt|buffer|indicator|antiscalant|dosing|powder)/],
+  ['test-tube', /\b(test|sample|vial|tube\b|kit)/],
+  ['beaker', /\b(glass|beaker|flask|jar)/],
+  ['pipette', /\b(pipette|dropper|burette|syringe)/],
+  ['microscope', /\b(instrument|equipment|analy|micro|lab\b|apparatus)/],
+  ['gauge', /\b(gauge|pressure|meter|sensor|tds|ph\b|probe)/],
+  ['thermometer', /\b(temp|thermo)/],
+  ['funnel', /\b(filter|cartridge|membrane|media|carbon|sediment|ro\b)/],
+  ['droplet', /\b(water|liquid|fluid|oil)/],
+  ['bolt', /\b(fitting|connector|elbow|fastener|screw|bolt|nut\b|hardware|clamp|washer)/],
+  ['cylinder', /\b(pipe|tubing|tank|vessel|cylinder|housing|hose)/],
+  ['milk', /\b(bottle|container|can\b)/],
+  ['plug', /\b(electric|adapter|adaptor|smps|power|switch|socket|plug)/],
+  ['cable', /\b(wire|wiring|cable)/],
+  ['cpu', /\b(electronic|pcb|circuit|board|ic\b)/],
+  ['battery', /\b(batter|cell\b)/],
+  ['lightbulb', /\b(light|lamp|uv\b|bulb|led\b)/],
+  ['fan', /\b(pump|motor|fan\b|blower)/],
+  ['wrench', /\b(tool|spanner|repair|maintenance)/],
+  ['cog', /\b(spare|part|component|machine|assembl|valve|solenoid|accessor)/],
+  ['hand', /\b(glove)/],
+  ['hard-hat', /\b(safety|ppe|mask|goggle|helmet)/],
+  ['spray-can', /\b(clean|wash|sanit|disinfect|hygiene|housekeep)/],
+  ['package', /\b(pack|box|carton|consumable|misc|other|general)/],
+  ['notebook-pen', /\b(stationery|office|paper|book|document|pen\b)/],
+  ['tag', /\b(label|sticker|tag\b)/],
+  ['ruler', /\b(measur|ruler|dimension)/],
+  ['scale', /\b(weigh|balance)/],
+  ['flame', /\b(heat|burner|hot)/],
+  ['snowflake', /\b(cold|fridge|cool|freez)/],
+  ['dna', /\b(bio|culture|bacteria|media kit)/],
+  ['paint-bucket', /\b(paint|adhesive|glue|sealant|tape|resin)/],
+  ['magnet', /\b(magnet)/]
+];
+// Unknown names (any language) get their first letter, so two folders still look different
+function catIconHTML(name) {
+  const rule = CAT_ICONS.find(r => r[1].test(String(name).toLowerCase()));
+  return rule ? ic(rule[0]) : `<b>${_esc(Array.from(String(name).trim())[0] || '?').toUpperCase()}</b>`;
+}
+
 function renderGridView(q) {
   const el = document.getElementById('invList');
   const title = document.getElementById('invCountTitle');
@@ -4760,7 +4831,7 @@ function renderGridView(q) {
       const d = counts[c];
       const safe = c;
       return `<div class="category-tile" onclick="openGridCategory('${_js(safe)}')">
-        <div style="font-size:24px;margin-bottom:6px">${ic('folder')}</div>
+        <div style="font-size:24px;margin-bottom:6px">${catIconHTML(c)}</div>
         <div style="font-weight:700;font-size:14px;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${_esc(c)}</div>
         <div style="font-size:12px;color:var(--muted)">${d.total} item${d.total!==1?'s':''}${d.low?` &bull; <span style="color:var(--danger);font-weight:600">${d.low} low</span>`:''}</div>
       </div>`;
@@ -4768,7 +4839,7 @@ function renderGridView(q) {
   } else {
     let items = shown.filter(i => i.category === _gridCategory);
     if (q) items = items.filter(i => kwMatch(q, i.name, i.code));
-    if (title) title.innerHTML = `<span onclick="backToGridCategories()" style="cursor:pointer;color:var(--accent)">← Categories</span> &nbsp;·&nbsp; ${ic('folder')} ${_esc(_gridCategory)}`;
+    if (title) title.innerHTML = `<span onclick="backToGridCategories()" style="cursor:pointer;color:var(--accent)">← Categories</span> &nbsp;·&nbsp; ${catIconHTML(_gridCategory)} ${_esc(_gridCategory)}`;
     if (!items.length) { el.innerHTML = ('<div class="empty"><div class="empty-icon">' + ic('package') + '</div><p>No items in this category.</p></div>'); return; }
     el.innerHTML = `<div class="tile-grid">` + items.map(itemGridCardHTML).join('') + `</div>`;
   }
