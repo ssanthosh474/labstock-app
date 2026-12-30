@@ -8190,13 +8190,11 @@ function _connectRealtime(groupId) {
   ws.onopen = () => {
     console.log(('[Realtime] Connected ' + ic('check')));
     retries = 0;
+    // Listens for an empty "something changed" ping (sent by a database trigger); the data itself comes from our server
     ws.send(JSON.stringify({
-      topic: `realtime:public:inventory:group_id=eq.${groupId}`,
+      topic: `realtime:group-${groupId}`,
       event: 'phx_join',
-      payload: { config: { postgres_changes: [
-        { event: '*', schema: 'public', table: 'inventory',    filter: `group_id=eq.${groupId}` },
-        { event: '*', schema: 'public', table: 'transactions', filter: `group_id=eq.${groupId}` }
-      ]}},
+      payload: { config: { broadcast: { self: false } } },
       ref: '1'
     }));
     heartbeat = setInterval(() => {
@@ -8206,7 +8204,7 @@ function _connectRealtime(groupId) {
   ws.onmessage = (e) => {
     try {
       const msg = JSON.parse(e.data);
-      if (msg.event === 'postgres_changes' || msg.payload?.data) {
+      if (msg.event === 'broadcast') {
         clearTimeout(window._rtSyncTimer);
         window._rtSyncTimer = setTimeout(() => syncFromServer(false), 400);
       }
