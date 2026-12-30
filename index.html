@@ -1986,6 +1986,8 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
     <div class="sheet-body">
       <div class="info-box" style="font-size:12px;margin-bottom:4px">One row per machine. Only <b>Machine name</b> is required. Status: New, Non-tested, Testing, Tested, RCA. Purpose: any text, up to 60 characters. <b>Condition</b>: Good (assembled) or Bad (disassembled), empty = Good. <b>Missing components</b>: names separated by commas, empty if complete. A machine with a missing component is always Bad. A serial/NVM that already exists is skipped. Rows without a serial are always added, so do not upload the same file twice.</div>
       <button class="btn btn-ghost btn-full btn-sm" onclick="machBulkTemplate()" style="margin-bottom:4px"><i data-ic="download"></i> Download Template CSV</button>
+      <button class="btn btn-ghost btn-full btn-sm" onclick="machExportEditable()" style="margin-bottom:4px"><i data-ic="download"></i> Download current machines (editable)</button>
+      <div class="info-box" style="font-size:12px;margin-bottom:4px">To edit: keep <b>Machine ID</b>. An empty cell changes nothing. Write <b>none</b> in Missing components to clear the list. Status is used only for new rows.</div>
       <div class="form-group"><label class="form-label">Upload File (.csv or .xlsx)</label>
         <input type="file" class="form-input" id="mbFile" accept=".csv,.xlsx,.xls" onchange="machBulkPick(event)" style="padding:10px"></div>
       <div id="mbPreview" style="display:none"></div>
@@ -7710,29 +7712,74 @@ function machBulkTemplate() {
     'RO Model Z,NVM67890,New,Demo,Shelf B,,Bad,,Disassembled with all components\n';
   dlFile('labstock_machines_template.csv', 'text/csv', csv); toast('Template downloaded!', 'ok');
 }
+// Columns that can be edited in the downloaded file: [header, field sent to the server]
+const MB_EDIT = [['Machine name', 'name'], ['Serial/NVM', 'serial'], ['Purpose', 'purpose'], ['Location', 'location'], ['Request ID', 'requestId'], ['Notes', 'notes']];
+let _mbUpd = [];
+
+async function machExportEditable() {
+  await syncMachines();
+  if (!_mach.length) { toast('No machines to download', 'err'); return; }
+  const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = [['Machine ID', ...MB_EDIT.map(c => c[0]), 'Status (new rows only)', 'Condition', 'Missing components'],
+    ..._mach.map(m => [m.qrId, ...MB_EDIT.map(c => m[c[1]]), m.status, m.condition === 'BAD' ? 'Bad' : 'Good', m.openParts.map(x => x.part).join(', ')])];
+  dlFile('labstock_machines_edit.csv', 'text/csv', '\uFEFF' + rows.map(r => r.map(cell).join(',')).join('\n'));
+  toast('Downloaded', 'ok');
+}
+
+// What one edited row changes: only cells that are filled AND differ from the machine now
+function machRowDiff(m, get) {
+  const body = {}, shown = [];
+  for (const [label, k] of MB_EDIT) {
+    const v = get(k);
+    if (v && v !== String(m[k] || '')) { body[k] = v; shown.push(`${label}: ${m[k] || '(empty)'} → ${v}`); }
+  }
+  const have = m.openParts.map(x => x.part), cell = get('parts');
+  const want = !cell ? have : cell.toLowerCase() === 'none' ? [] : cell.split(/[,;|]/).map(x => x.trim()).filter(Boolean);
+  const key = a => a.map(x => x.toLowerCase()).sort().join('|');
+  if (key(want) !== key(have)) { body.missing = want; shown.push(`Missing: ${have.join(', ') || 'none'} → ${want.join(', ') || 'none'}`); }
+  const cd = get('condition'), cond = cd ? ({ good: 'GOOD', assembled: 'GOOD', bad: 'BAD', disassembled: 'BAD' })[nk(cd)] : '';
+  if (cd && !cond) return { error: `condition "${cd}" must be Good or Bad` };
+  if (cond === 'GOOD' && want.length && (cond !== m.condition || body.missing)) return { error: 'cannot be Good with missing components (write none there)' };
+  if (cond && cond !== m.condition) { body.condition = cond; shown.push(`Condition: ${m.condition} → ${cond}`); }
+  return { body, shown };
+}
+
 function openMachBulk() {
   if (!isAdmin()) { toast('Admin only', 'err'); return; }
-  _mbData = []; document.getElementById('mbFile').value = '';
+  _mbData = []; _mbUpd = []; document.getElementById('mbFile').value = '';
   document.getElementById('mbPreview').style.display = 'none'; document.getElementById('mbImport').style.display = 'none';
   openSheet('machBulkSheet');
 }
 const MB_ST = { new: 'NEW', nontested: 'NON_TESTED', nottested: 'NON_TESTED', untested: 'NON_TESTED', testing: 'TESTING', tested: 'TESTED', rca: 'RCA' };
-const MB_COL = { name: ['machinename', 'name', 'model', 'machine', 'machinemodel'], serial: ['serialnvm', 'serial', 'nvm', 'nvmnumber', 'serialnumber', 'serialno'], status: ['status'], purpose: ['purpose'], condition: ['condition', 'conditiongoodbad', 'assembled'],
+const MB_COL = { name: ['machinename', 'name', 'model', 'machine', 'machinemodel'], serial: ['serialnvm', 'serial', 'nvm', 'nvmnumber', 'serialnumber', 'serialno'], status: ['status', 'statusnewrowsonly'], purpose: ['purpose'], condition: ['condition', 'conditiongoodbad', 'assembled'],
   location: ['location'], requestId: ['requestid', 'request'], parts: ['missingcomponents', 'missingparts', 'components', 'parts', 'missing'], notes: ['notes', 'remarks', 'note'] };
 async function machBulkPick(ev) {
   const file = ev.target.files[0]; if (!file) return;
   const prev = document.getElementById('mbPreview'); prev.style.display = 'block'; prev.innerHTML = '<div class="sheet-loading">Reading file…</div>';
-  _mbData = []; document.getElementById('mbImport').style.display = 'none';
+  _mbData = []; _mbUpd = []; document.getElementById('mbImport').style.display = 'none';
   try {
     const rows = await readTable(file);
     if (rows.length < 2) { prev.innerHTML = '<div class="info-box" style="font-size:12px">The file is empty (needs a header row and data).</div>'; return; }
     const hd = rows[0].map(nk), ix = {};
     Object.keys(MB_COL).forEach(k => { ix[k] = hd.findIndex(h => MB_COL[k].includes(h)); });
-    if (ix.name < 0) { prev.innerHTML = '<div class="info-box" style="font-size:12px">Column "Machine name" not found. Download the template to see the headers.</div>'; return; }
+    ix.id = hd.indexOf('machineid');
+    if (ix.id >= 0) await syncMachines();   // compare with what the server has now
+    const seenId = new Set();
+    if (ix.name < 0 && ix.id < 0) { prev.innerHTML = '<div class="info-box" style="font-size:12px">Column "Machine name" not found. Download the template to see the headers.</div>'; return; }
     const get = (r, k) => ix[k] < 0 ? '' : String(r[ix[k]] ?? '').trim();
     const errors = []; let noSerial = 0;
     rows.slice(1).forEach((r, i) => {
       if (r.every(c => c === '')) return;
+      const id = get(r, 'id').toUpperCase();
+      if (id) {
+        const m = _mach.find(x => String(x.qrId).toUpperCase() === id);
+        if (!m || seenId.has(id)) { errors.push({ row: i + 2, reason: m ? `Machine ID ${id} is in the file twice` : `Machine ID ${id} not found` }); return; }
+        seenId.add(id);
+        const d = machRowDiff(m, k => get(r, k));
+        if (d.error) errors.push({ row: i + 2, reason: d.error });
+        else if (d.shown.length) _mbUpd.push({ row: i + 2, id: m.id, name: m.name, body: d.body, shown: d.shown });
+        return;
+      }
       const n = i + 2, name = get(r, 'name'); if (!name) { errors.push({ row: n, reason: 'machine name is empty' }); return; }
       const st = get(r, 'status'), pu = get(r, 'purpose');
       const status = st ? MB_ST[nk(st)] : 'NON_TESTED', purpose = pu.slice(0, 60);
@@ -7747,25 +7794,36 @@ async function machBulkPick(ev) {
     if (_mbData.length > 500) { prev.innerHTML = `<div class="info-box" style="font-size:12px">Too many rows (${_mbData.length}). Split the file into parts of 500 or fewer.</div>`; _mbData = []; return; }
     const have = new Set(_mach.map(m => m.serial.toLowerCase()).filter(Boolean)), seen = new Set(); let dup = 0;
     _mbData.forEach(x => { const k = x.serial.toLowerCase(); if (k && (have.has(k) || seen.has(k))) dup++; if (k) seen.add(k); });
-    prev.innerHTML = `<div class="info-box" style="font-size:12px"><b>${_mbData.length}</b> machine${_mbData.length !== 1 ? 's' : ''} ready to import` +
+    prev.innerHTML = `<div class="info-box" style="font-size:12px"><b>${_mbUpd.length}</b> will update, <b>${_mbData.length}</b> will be added. Nothing is saved yet.` +
+      _mbUpd.slice(0, 30).map(u => `<br><b>${_esc(u.name)}</b>: ${u.shown.map(_esc).join('; ')}`).join('') + (_mbUpd.length > 30 ? `<br>…and ${_mbUpd.length - 30} more` : '') +
       (dup ? `<br>${ic('triangle-alert')} ${dup} duplicate serial${dup !== 1 ? 's' : ''} will be skipped` : '') +
       (noSerial ? `<br>${ic('triangle-alert')} ${noSerial} without a serial/NVM: each is added as its own machine` : '') +
       (errors.length ? `<br>${ic('circle-x')} ${errors.length} row${errors.length !== 1 ? 's' : ''} have errors and will be skipped:<br>` + errors.slice(0, 8).map(e => `row ${e.row}: ${_esc(e.reason)}`).join('<br>') + (errors.length > 8 ? `<br>…and ${errors.length - 8} more` : '') : '') + '</div>';
-    document.getElementById('mbImport').style.display = _mbData.length ? '' : 'none';
-    document.getElementById('mbImport').innerHTML = `${ic('check')} Import ${_mbData.length} machine${_mbData.length !== 1 ? 's' : ''}`;
+    const total = _mbData.length + _mbUpd.length;
+    document.getElementById('mbImport').style.display = total ? '' : 'none';
+    document.getElementById('mbImport').innerHTML = `${ic('check')} Save: ${_mbUpd.length} update, ${_mbData.length} add`;
   } catch (e) { console.error('machine bulk', e); prev.style.display = 'none'; toast('Could not read file: ' + e.message, 'err'); }
 }
 async function machBulkImport() {
-  if (!_mbData.length) return;
-  const btn = document.getElementById('mbImport'); btn.disabled = true; btn.textContent = 'Importing…';
-  try {
-    const r = await pApi('POST', '/api/machines/bulk', { groupId: gid(), adminEmail: S.user?.email, person: machWho(), rows: _mbData });
-    logAct(`Bulk imported machines: ${r.added}`); save();
-    _mbData = []; document.getElementById('mbFile').value = ''; btn.style.display = 'none';
-    document.getElementById('mbPreview').innerHTML = `<div class="info-box" style="font-size:12px">${ic('cpu')} <b>${r.added} machine${r.added !== 1 ? 's' : ''}</b> added` +
-      (r.skipped.length ? `<br>${ic('triangle-alert')} ${r.skipped.length} skipped:<br>` + r.skipped.slice(0, 10).map(s => `row ${s.row}: ${_esc(s.reason)}`).join('<br>') : '') + '</div>';
-    await syncMachines(); if (stockMode === 'machines') renderMachineList();
-  } catch (e) { toast('Import failed: ' + e.message, 'err'); }
+  if (!_mbData.length && !_mbUpd.length) return;
+  const btn = document.getElementById('mbImport'); btn.disabled = true; btn.textContent = 'Saving…';
+  let updated = 0, added = 0; const failed = [];
+  // one at a time, through the same route as editing a machine by hand
+  for (const u of _mbUpd) {
+    try { await pApi('PUT', '/api/machines/' + encodeURIComponent(u.id), { ...u.body, groupId: gid(), adminEmail: S.user?.email, person: machWho() }); updated++; }
+    catch (e) { failed.push({ row: u.row, reason: e.message }); }
+  }
+  if (_mbData.length) {
+    try {
+      const r = await pApi('POST', '/api/machines/bulk', { groupId: gid(), adminEmail: S.user?.email, person: machWho(), rows: _mbData });
+      added = r.added; failed.push(...r.skipped);
+    } catch (e) { failed.push({ row: 'new', reason: e.message }); }
+  }
+  logAct(`Bulk machines: ${updated} updated, ${added} added`); save();
+  _mbData = []; _mbUpd = []; document.getElementById('mbFile').value = ''; btn.style.display = 'none';
+  document.getElementById('mbPreview').innerHTML = `<div class="info-box" style="font-size:12px">${ic('cpu')} <b>${updated}</b> updated, <b>${added}</b> added` +
+    (failed.length ? `<br>${ic('triangle-alert')} ${failed.length} not saved:<br>` + failed.slice(0, 10).map(f => `row ${f.row}: ${_esc(f.reason)}`).join('<br>') : '') + '</div>';
+  await syncMachines(); if (stockMode === 'machines') renderMachineList();
   btn.disabled = false;
 }
 
