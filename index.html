@@ -4770,7 +4770,14 @@ ICONS['snowflake'] = '<path d="m10 20-1.25-2.5L6 18" /><path d="M10 4 8.75 6.5 6
 ICONS['dna'] = '<path d="m10 16 1.5 1.5" /><path d="m14 8-1.5-1.5" /><path d="M15 2c-1.798 1.998-2.518 3.995-2.807 5.993" /><path d="m16.5 10.5 1 1" /><path d="m17 6-2.891-2.891" /><path d="M2 15c6.667-6 13.333 0 20-6" /><path d="m20 9 .891.891" /><path d="M3.109 14.109 4 15" /><path d="m6.5 12.5 1 1" /><path d="m7 18 2.891 2.891" /><path d="M9 22c1.798-1.998 2.518-3.995 2.807-5.993" />';
 ICONS['paint-bucket'] = '<path d="M11 7 6 2" /><path d="M18.992 12H2.041" /><path d="M21.145 18.38A3.34 3.34 0 0 1 20 16.5a3.3 3.3 0 0 1-1.145 1.88c-.575.46-.855 1.02-.855 1.595A2 2 0 0 0 20 22a2 2 0 0 0 2-2.025c0-.58-.285-1.13-.855-1.595" /><path d="m8.5 4.5 2.148-2.148a1.205 1.205 0 0 1 1.704 0l7.296 7.296a1.205 1.205 0 0 1 0 1.704l-7.592 7.592a3.615 3.615 0 0 1-5.112 0l-3.888-3.888a3.615 3.615 0 0 1 0-5.112L5.67 7.33" />';
 ICONS['magnet'] = '<path d="m12 15 4 4" /><path d="M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282z" /><path d="m5 8 4 4" />';
+ICONS['faucet'] = '<path d="M10.083 5.428 5.57 4.083a2 2 0 1 0 .001 3.834l4.512-1.345" /><path d="M12 8v3" /><path d="m13.917 5.428 4.511-1.345a2 2 0 1 1 0 3.834l-4.51-1.345" /><path d="M18 17v-4.006" /><path d="M22 11v8" /><path d="M22 12h-3a1 1 0 0 0-1 .994h-2.539a4 4 0 0 0-6.915-.012L7 13a5 5 0 0 0-5 5v1a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1v-1a1 1 0 0 1 .995-1l1.552.018a4 4 0 0 0 6.907 0L18 17a1 1 0 0 0 1 1h3" /><circle cx="12" cy="6" r="2" />';
+ICONS['waves'] = '<path d="M2 12q2.5 2 5 0t5 0 5 0 5 0" /><path d="M2 19q2.5 2 5 0t5 0 5 0 5 0" /><path d="M2 5q2.5 2 5 0t5 0 5 0 5 0" />';
+ICONS['file-search'] = '<path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /><path d="M14 2v5a1 1 0 0 0 1 1h5" /><circle cx="11.5" cy="14.5" r="2.5" /><path d="M13.3 16.3 15 18" />';
+ICONS['glass-water'] = '<path d="M5.116 4.104A1 1 0 0 1 6.11 3h11.78a1 1 0 0 1 .994 1.105L17.19 20.21A2 2 0 0 1 15.2 22H8.8a2 2 0 0 1-2-1.79z" /><path d="M6 12a5 5 0 0 1 6 0 5 5 0 0 0 6 0" />';
+ICONS['rocket'] = '<path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" /><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" /><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" /><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" />';
+ICONS['circle-question-mark'] = '<circle cx="12" cy="12" r="10" /><path d="M9 9.5a3 2.5 0 0 1 6 0c0 2-2 2-3 3.5" /><path d="M12 17h.01" />';
 const CAT_ICONS = [
+  ['circle-question-mark', /\b(uncategori)/],
   ['flask-conical', /\b(chemical|reagent|acid|alkali|base\b|solvent|salt|buffer|indicator|antiscalant|dosing|powder)/],
   ['test-tube', /\b(test|sample|vial|tube\b|kit)/],
   ['beaker', /\b(glass|beaker|flask|jar)/],
@@ -4778,10 +4785,10 @@ const CAT_ICONS = [
   ['microscope', /\b(instrument|equipment|analy|micro|lab\b|apparatus)/],
   ['gauge', /\b(gauge|pressure|meter|sensor|tds|ph\b|probe)/],
   ['thermometer', /\b(temp|thermo)/],
-  ['funnel', /\b(filter|cartridge|membrane|media|carbon|sediment|ro\b)/],
+  ['funnel', /\b(filter|mineral|cartridge|membrane|media|carbon|sediment|ro\b)/],
   ['droplet', /\b(water|liquid|fluid|oil)/],
   ['bolt', /\b(fitting|connector|elbow|fastener|screw|bolt|nut\b|hardware|clamp|washer)/],
-  ['cylinder', /\b(pipe|tubing|tank|vessel|cylinder|housing|hose)/],
+  ['cylinder', /\b(pe tube|pipe|tubing|tank|vessel|cylinder|housing|hose)/],
   ['milk', /\b(bottle|container|can\b)/],
   ['plug', /\b(electric|adapter|adaptor|smps|power|switch|socket|plug)/],
   ['cable', /\b(wire|wiring|cable)/],
@@ -4795,7 +4802,7 @@ const CAT_ICONS = [
   ['hard-hat', /\b(safety|ppe|mask|goggle|helmet)/],
   ['spray-can', /\b(clean|wash|sanit|disinfect|hygiene|housekeep)/],
   ['package', /\b(pack|box|carton|consumable|misc|other|general)/],
-  ['notebook-pen', /\b(stationery|office|paper|book|document|pen\b)/],
+  ['notebook-pen', /\b(stationar|stationery|office|paper|book|document|pen\b)/],
   ['tag', /\b(label|sticker|tag\b)/],
   ['ruler', /\b(measur|ruler|dimension)/],
   ['scale', /\b(weigh|balance)/],
@@ -4803,7 +4810,15 @@ const CAT_ICONS = [
   ['snowflake', /\b(cold|fridge|cool|freez)/],
   ['dna', /\b(bio|culture|bacteria|media kit)/],
   ['paint-bucket', /\b(paint|adhesive|glue|sealant|tape|resin)/],
-  ['magnet', /\b(magnet)/]
+  ['magnet', /\b(magnet)/],
+  ['cog', /\b(electromech)/],
+  ['faucet', /\b(faucet|tap\b)/],
+  ['waves', /\b(fr\b|flow restrict)/],
+  ['cable', /\b(harness)/],
+  ['file-search', /\b(rca\b)/],
+  ['link', /\b(pek\b)/],
+  ['glass-water', /\b(utc\b|purifier)/],
+  ['rocket', /\b(npd\b|iron man|prototype)/]
 ];
 // Unknown names (any language) get their first letter, so two folders still look different
 function catIconHTML(name) {
